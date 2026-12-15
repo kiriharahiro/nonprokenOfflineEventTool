@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <title>参加ID・QRコード照会</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --accent: #059669;
+      --bg: #07142b;
+      --card-bg: rgba(15, 34, 72, 0.9);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(96, 165, 250, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', 'Noto Sans JP', sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.32) 0%, transparent 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 18px 14px 36px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 460px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px 18px;
+      box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55);
+    }
+
+    .event-badge {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: rgba(37, 99, 235, 0.28);
+      color: #bfdbfe;
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+
+    .subtitle {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+
+    .search-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .input-field {
+      width: 100%;
+      background: #0b162c;
+      color: #ffffff;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      border-radius: 14px;
+      padding: 13px 14px;
+      font-size: 1rem;
+      font-weight: 600;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .input-field:focus {
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+    }
+
+    .input-field::placeholder {
+      color: #64748b;
+      font-weight: 400;
+    }
+
+    .btn-search {
+      width: 100%;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      color: #ffffff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.75);
+      transition: opacity 0.2s;
+    }
+
+    .btn-search:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .message-box {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      white-space: pre-line;
+      margin-top: 8px;
+    }
+
+    .message-box.error {
+      display: block;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+
+    /* 照会結果：参加証カード */
+    .result-card {
+      display: none;
+      margin-top: 18px;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 20px;
+      padding: 20px 16px;
+      text-align: center;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .result-card.visible {
+      display: block;
+      animation: fadeIn 0.25s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .result-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: #1e293b;
+      margin-bottom: 12px;
+    }
+
+    .qr-box {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .participant-id {
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 4px;
+      margin-bottom: 6px;
+      line-height: 1.1;
+    }
+
+    .participant-id-prefix {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.02em;
+    }
+
+    .participant-id-suffix {
+      font-size: 2.8rem;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: 0.05em;
+    }
+
+    .participant-name {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: #1d4ed8;
+      margin-bottom: 10px;
+    }
+
+    .participant-meta {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      color: #334155;
+      margin-bottom: 12px;
+    }
+
+    .guide-note {
+      font-size: 0.8rem;
+      color: #475569;
+      line-height: 1.5;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: left;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="card">
+      <div id="event-badge" class="event-badge">イベント受付</div>
+      <h1>🎫 参加ID・QRコード照会</h1>
+      <p class="subtitle">
+        QRコードをお持ちでない方は、申込時の<strong>メールアドレス</strong>・<strong>Slack表示名</strong>・または<strong>お名前</strong>を入力してください。
+      </p>
+
+      <div class="search-box">
+        <input
+          type="text"
+          id="lookup-input"
+          class="input-field"
+          placeholder="例: example@gmail.com または kiri"
+          autocomplete="off"
+          onkeydown="if(event.key==='Enter' && !event.isComposing) searchParticipant()"
+        >
+        <button id="btn-search" class="btn-search" onclick="searchParticipant()">参加IDを表示する</button>
+      </div>
+
+      <div id="message-box" class="message-box"></div>
+
+      <div id="result-card" class="result-card">
+        <div id="result-title" class="result-title">参加証</div>
+        <div id="qr-container" class="qr-box"></div>
+        <div id="res-id" class="participant-id">
+          <span id="res-id-prefix" class="participant-id-prefix"></span>
+          <span id="res-id-suffix" class="participant-id-suffix"></span>
+        </div>
+        <div id="res-name" class="participant-name"></div>
+        <div id="res-meta" class="participant-meta"></div>
+        <div class="guide-note">
+          <strong>【受付方法】</strong><br>
+          1. このQRコードを入口の <strong>Chromebook（青画面）</strong> にかざしてチェックインしてください。<br>
+          2. 続いて隣の受付担当へお進みいただき、参加費のお支払いをお願いします。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentEventName = 'イベント受付';
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (typeof google === 'undefined') return;
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (res && res.eventName) {
+            currentEventName = res.eventName;
+            document.getElementById('event-badge').innerText = currentEventName;
+            document.getElementById('result-title').innerText = `${currentEventName} 参加証`;
+          }
+        })
+        .getLookupInitInfo();
+    });
+
+    function searchParticipant() {
+      const inputEl = document.getElementById('lookup-input');
+      const btnEl = document.getElementById('btn-search');
+      const msgEl = document.getElementById('message-box');
+      const cardEl = document.getElementById('result-card');
+
+      const query = String(inputEl.value || '').trim();
+      msgEl.className = 'message-box';
+      msgEl.innerText = '';
+      cardEl.classList.remove('visible');
+
+      if (!query) {
+        msgEl.className = 'message-box error';
+        msgEl.innerText = 'メールアドレス、Slack表示名、またはお名前を入力してください。';
+        inputEl.focus();
+        return;
+      }
+
+      if (typeof google === 'undefined') {
+        msgEl.className = 'message-box error';
+        msgEl.innerText = 'GAS環境でのみ照会できます。';
+        return;
+      }
+
+      btnEl.disabled = true;
+      btnEl.innerText = '照会中...';
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          btnEl.disabled = false;
+          btnEl.innerText = '参加IDを表示する';
+
+          if (!res || !res.success || !res.participant) {
+            msgEl.className = 'message-box error';
+            msgEl.innerText = (res && res.message) ? res.message : '一致する参加者が見つかりませんでした。';
+            return;
+          }
+
+          renderParticipantCard(res.participant);
+        })
+        .withFailureHandler((err) => {
+          btnEl.disabled = false;
+          btnEl.innerText = '参加IDを表示する';
+          msgEl.className = 'message-box error';
+          msgEl.innerText = `照会エラー: ${err.message}`;
+        })
+        .lookupParticipantId(query);
+    }
+
+    function renderParticipantCard(p) {
+      const cardEl = document.getElementById('result-card');
+      const qrContainer = document.getElementById('qr-container');
+
+      const prefixEl = document.getElementById('res-id-prefix');
+      const suffixEl = document.getElementById('res-id-suffix');
+      if (p.idPrefix) {
+        prefixEl.innerText = p.idPrefix;
+        prefixEl.style.display = 'inline';
+        suffixEl.innerText = p.idSuffix || p.participantId || '';
+      } else {
+        prefixEl.innerText = '';
+        prefixEl.style.display = 'none';
+        suffixEl.innerText = p.participantId || '';
+      }
+      document.getElementById('res-name').innerText = p.displayName || '';
+
+      const metaParts = [];
+      if (p.category) metaParts.push(p.category);
+      if (p.feeAmount) metaParts.push(`参加費: ${p.feeAmount}円`);
+      const metaEl = document.getElementById('res-meta');
+      if (metaParts.length > 0) {
+        metaEl.innerText = metaParts.join(' / ');
+        metaEl.style.display = 'inline-block';
+      } else {
+        metaEl.style.display = 'none';
+      }
+
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: p.participantId,
+        width: 210,
+        height: 210,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      cardEl.classList.add('visible');
+    }
+  </script>
+</body>
+
+</html>

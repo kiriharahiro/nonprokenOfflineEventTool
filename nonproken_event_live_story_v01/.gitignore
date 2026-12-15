@@ -1,0 +1,17 @@
+# Secrets & credentials
+.env
+.env.*
+*.json
+credentials*
+client_secret*
+*token*
+
+# Data exports & logs
+*.csv
+*.tsv
+*.xlsx
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db

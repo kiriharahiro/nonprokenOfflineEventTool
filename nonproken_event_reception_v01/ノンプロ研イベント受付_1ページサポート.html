@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ノンプロ研オフラインイベント受付システム v01｜1ページ操作サポート（1920×1200）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    /* =====================================================================
+       1920 x 1200 px 固定キャンバス・インフォグラフィック設計
+       ===================================================================== */
+    :root {
+      --canvas-w: 1920px;
+      --canvas-h: 1200px;
+      --indigo: #4f46e5;
+      --indigo-dark: #3730a3;
+      --indigo-soft: #eef2ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --sky: #0284c7;
+      --sky-soft: #f0f9ff;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --slate-200: #e2e8f0;
+      --slate-100: #f1f5f9;
+      --card: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0f172a;
+      font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--slate-900);
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* 1920 x 1200 px ピッタリのキャンバス */
+    .stage {
+      width: var(--canvas-w);
+      height: var(--canvas-h);
+      transform-origin: center center;
+      flex-shrink: 0;
+    }
+
+    .sheet {
+      width: var(--canvas-w);
+      height: var(--canvas-h);
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* =====================================================================
+       1. ヘッダーバナー（約 104px）
+       ===================================================================== */
+    .hero {
+      height: 104px;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #0284c7 100%);
+      color: #ffffff;
+      padding: 16px 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .hero-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 3px 14px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+
+    .hero h1 {
+      font-size: 34px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .hero-sub {
+      font-size: 16px;
+      color: #e0e7ff;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .btn-print {
+      background: #ffffff;
+      color: var(--indigo-dark);
+      border: none;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-size: 15px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-print:hover {
+      transform: translateY(-1px);
+      background: #eef2ff;
+    }
+
+    .btn-reset {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .btn-reset:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    /* =====================================================================
+       2. 全体フロー（6ステップ横断リボン：約 112px）
+       ===================================================================== */
+    .flow-strip {
+      height: 112px;
+      flex-shrink: 0;
+      background: var(--slate-100);
+      border-bottom: 2px solid var(--slate-200);
+      padding: 14px 36px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .flow-node {
+      background: #ffffff;
+      border: 1.5px solid var(--slate-200);
+      border-radius: 14px;
+      padding: 10px 14px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .flow-node::after {
+      content: "▶";
+      position: absolute;
+      right: -14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 13px;
+      color: var(--indigo);
+      z-index: 2;
+    }
+
+    .flow-node:last-child::after {
+      display: none;
+    }
+
+    .flow-badge {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--indigo);
+      letter-spacing: 0.03em;
+    }
+
+    .flow-node.is-day {
+      border-color: #6ee7b7;
+      background: #f0fdf9;
+    }
+
+    .flow-node.is-day .flow-badge {
+      color: var(--emerald);
+    }
+
+    .flow-name {
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--slate-900);
+      line-height: 1.25;
+    }
+
+    .flow-desc {
+      font-size: 13px;
+      color: var(--slate-500);
+    }
+
+    /* =====================================================================
+       3. メイン2カラム本体（残り高さ 792px を綺麗に配分）
+       ===================================================================== */
+    .content {
+      flex: 1;
+      min-height: 0;
+      padding: 16px 36px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 24px;
+      background: #f8fafc;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .panel {
+      border: 1.5px solid var(--slate-200);
+      border-radius: 16px;
+      padding: 14px 20px;
+      background: #ffffff;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel.grow {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      padding-bottom: 7px;
+      border-bottom: 2px solid var(--slate-100);
+      flex-shrink: 0;
+    }
+
+    .panel-title h2 {
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .pill-indigo { background: var(--indigo-soft); color: var(--indigo-dark); }
+    .pill-emerald { background: var(--emerald-soft); color: var(--emerald); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-sky { background: var(--sky-soft); color: var(--sky); }
+
+    /* 初回準備（3ポイントカード） */
+    .prep-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .prep-card {
+      background: var(--indigo-soft);
+      border: 1.5px solid #c7d2fe;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .prep-card.is-must {
+      background: var(--rose-soft);
+      border-color: #fda4af;
+    }
+
+    .prep-card strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 4px;
+      color: var(--slate-900);
+    }
+
+    .prep-card code {
+      background: rgba(255, 255, 255, 0.9);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--indigo-dark);
+    }
+
+    /* チェック可能なステップリスト */
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      flex: 1;
+      justify-content: space-between;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 13px 16px;
+      border-radius: 13px;
+      border: 1.5px solid var(--slate-200);
+      background: #fafcff;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .step-item:hover {
+      border-color: #818cf8;
+      background: #f5f7ff;
+    }
+
+    .step-item.done {
+      background: var(--emerald-soft);
+      border-color: #6ee7b7;
+    }
+
+    .step-item.done .step-head {
+      text-decoration: line-through;
+      color: var(--emerald);
+    }
+
+    .step-check {
+      margin-top: 3px;
+      width: 21px;
+      height: 21px;
+      accent-color: var(--emerald);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .step-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .step-head {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--slate-900);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--indigo);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .step-detail {
+      font-size: 14.5px;
+      color: var(--slate-700);
+      margin-top: 4px;
+      line-height: 1.48;
+    }
+
+    .step-detail code {
+      background: #eef2ff;
+      color: var(--indigo-dark);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .menu-tag {
+      display: inline-block;
+      background: #e0e7ff;
+      color: var(--indigo-dark);
+      font-weight: 800;
+      font-size: 13px;
+      padding: 2px 9px;
+      border-radius: 6px;
+    }
+
+    .warn-box {
+      margin-top: 12px;
+      background: var(--amber-soft);
+      border: 1.5px solid #fcd34d;
+      border-radius: 11px;
+      padding: 10px 14px;
+      font-size: 14px;
+      color: #92400e;
+      flex-shrink: 0;
+    }
+
+    .warn-box code {
+      background: rgba(255, 255, 255, 0.88);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    /* 当日受付（QRスキャナー v03）カード */
+    .overlay-demo {
+      background: linear-gradient(135deg, #047857, #10b981);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 9px 16px;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .overlay-demo-label {
+      font-size: 12px;
+      opacity: 0.9;
+      margin-bottom: 2px;
+    }
+
+    .overlay-demo-line1 {
+      font-size: 14.5px;
+      font-weight: 700;
+      opacity: 0.96;
+    }
+
+    .overlay-demo-line2 {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      line-height: 1.22;
+      margin: 1px 0;
+    }
+
+    .overlay-demo-line3 {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fef08a;
+    }
+
+    .scanner-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .mini-card {
+      border-radius: 12px;
+      padding: 9px 12px;
+      border: 1.5px solid var(--slate-200);
+      background: #f8fafc;
+      font-size: 13.5px;
+      line-height: 1.44;
+    }
+
+    .mini-card.is-green {
+      background: var(--emerald-soft);
+      border-color: #6ee7b7;
+    }
+
+    .mini-card.is-sky {
+      background: var(--sky-soft);
+      border-color: #7dd3fc;
+    }
+
+    .mini-card strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 3px;
+      color: var(--slate-900);
+    }
+
+    .mini-card code {
+      background: rgba(255, 255, 255, 0.88);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--slate-900);
+    }
+
+    /* シート・列の早見表 */
+    table.ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    table.ref-table th {
+      background: var(--slate-100);
+      color: var(--slate-700);
+      text-align: left;
+      padding: 6px 10px;
+      font-weight: 800;
+      border-bottom: 1.5px solid var(--slate-200);
+    }
+
+    table.ref-table td {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--slate-100);
+      color: var(--slate-700);
+      vertical-align: middle;
+    }
+
+    table.ref-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    table.ref-table code {
+      background: var(--slate-100);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--indigo-dark);
+    }
+
+    .col-chip {
+      display: inline-block;
+      min-width: 48px;
+      text-align: center;
+      background: var(--indigo-soft);
+      color: var(--indigo-dark);
+      font-weight: 900;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    /* =====================================================================
+       4. 下部バー：よくある困りごと＆即解決チートシート（約 170px）
+       ===================================================================== */
+    .faq-bar {
+      height: 170px;
+      flex-shrink: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 16px 36px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .faq-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #93c5fd;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .faq-item {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 14px;
+    }
+
+    .faq-q {
+      font-weight: 800;
+      color: #fde68a;
+      margin-bottom: 4px;
+      font-size: 14.5px;
+    }
+
+    .faq-a {
+      color: #e2e8f0;
+      line-height: 1.45;
+    }
+
+    .faq-a code {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* =====================================================================
+       印刷 / PDF保存用（1920x1200 の比率のまま1ページ出力）
+       ===================================================================== */
+    @media print {
+      @page {
+        size: 1920px 1200px;
+        margin: 0;
+      }
+      html, body {
+        width: 1920px;
+        height: 1200px;
+        background: #ffffff;
+      }
+      .stage {
+        transform: none !important;
+      }
+      .hero-actions {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="sheet">
+      <!-- 1. ヘッダーバナー -->
+      <header class="hero">
+        <div class="hero-title-wrap">
+          <h1>🎫 ノンプロ研オフラインイベント受付システム v01</h1>
+          <p class="hero-sub">入場証PNGの自動生成・一斉送信（Slack DM / Email）から、当日QRスキャナー受付までを1枚で完全ガイド</p>
+        </div>
+      </header>
+
+      <!-- 2. 全体フロー（6ステップ横断リボン） -->
+      <section class="flow-strip" aria-label="全体の流れ">
+        <div class="flow-node">
+          <span class="flow-badge">STEP 0（初回のみ）</span>
+          <span class="flow-name">GAS＆API準備</span>
+          <span class="flow-desc">スクリプト貼付・Slides API追加</span>
+        </div>
+        <div class="flow-node">
+          <span class="flow-badge">STEP 1（初回のみ）</span>
+          <span class="flow-name">初期セットアップ</span>
+          <span class="flow-desc">雛形スライド＆フォルダ作成</span>
+        </div>
+        <div class="flow-node">
+          <span class="flow-badge">STEP 2（事前準備）</span>
+          <span class="flow-name">入場証PNG生成</span>
+          <span class="flow-desc">N列が空の参加者を一括生成</span>
+        </div>
+        <div class="flow-node">
+          <span class="flow-badge">STEP 3（事前確認）</span>
+          <span class="flow-name">自分宛テスト送信</span>
+          <span class="flow-desc">Slack DM / Email 見え方確認</span>
+        </div>
+        <div class="flow-node">
+          <span class="flow-badge">STEP 4（事前配布）</span>
+          <span class="flow-name">QR一斉送信</span>
+          <span class="flow-desc">未送信者のみ送付・O列記録</span>
+        </div>
+        <div class="flow-node is-day">
+          <span class="flow-badge">STEP 5（イベント当日）</span>
+          <span class="flow-name">会場QR受付</span>
+          <span class="flow-desc">スキャナー読取＆番号手入力</span>
+        </div>
+      </section>
+
+      <!-- 3. メイン2カラム本体 -->
+      <main class="content">
+        <!-- 左カラム：事前準備＆入場証配布 -->
+        <div class="col">
+          <!-- 初回準備パネル -->
+          <section class="panel">
+            <div class="panel-title">
+              <h2>🛠️ 1. 初回のみの事前準備（Apps Script 設定）</h2>
+              <span class="pill pill-indigo">スプレッドシート＞拡張機能＞Apps Script</span>
+            </div>
+            <div class="prep-grid">
+              <div class="prep-card">
+                <strong>① スクリプト貼付</strong>
+                <code>QrCardAndSlack.gs</code> を新規追加して貼り付け・保存します。
+              </div>
+              <div class="prep-card is-must">
+                <strong>② Slides API追加【必須】</strong>
+                左メニュー「サービス ＋」から <code>Google Slides API</code> を必ず追加。
+              </div>
+              <div class="prep-card">
+                <strong>③ Slack Token登録</strong>
+                プロジェクト設定＞スクリプトプロパティに <code>SLACK_BOT_TOKEN</code>（Emailのみなら不要）。
+              </div>
+            </div>
+          </section>
+
+          <!-- 実行ステップパネル（チェックリスト付き） -->
+          <section class="panel grow">
+            <div class="panel-title">
+              <h2>🚀 2. 入場証PNG生成 ＆ 一斉送信（スプレッドシート操作）</h2>
+              <span class="pill pill-amber">上部メニュー「🎫 イベント受付」</span>
+            </div>
+            <div class="step-list">
+              <label class="step-item">
+                <input type="checkbox" class="step-check" data-step="s1">
+                <div class="step-body">
+                  <div class="step-head">
+                    <span class="step-num">1</span>
+                    初期セットアップ（初回のみ）
+                    <span class="menu-tag">① 初期セットアップ</span>
+                  </div>
+                  <div class="step-detail">
+                    入場証スライド雛形と保存フォルダを自動作成し、<code>settings</code> にIDを自動登録します。
+                  </div>
+                </div>
+              </label>
+
+              <label class="step-item">
+                <input type="checkbox" class="step-check" data-step="s2">
+                <div class="step-body">
+                  <div class="step-head">
+                    <span class="step-num">2</span>
+                    入場証QR画像（PNG）を一括生成
+                    <span class="menu-tag">② 入場証QR画像を一括生成</span>
+                  </div>
+                  <div class="step-detail">
+                    <code>participants</code> の <strong>N列（qrCodeUrl）が空欄の人だけ</strong> 自動生成してDriveへ非公開保存します。
+                  </div>
+                </div>
+              </label>
+
+              <label class="step-item">
+                <input type="checkbox" class="step-check" data-step="s3">
+                <div class="step-body">
+                  <div class="step-head">
+                    <span class="step-num">3</span>
+                    通知方法の確認 ＆ 自分宛にテスト送信
+                    <span class="menu-tag">⚙ 通知方法の切替</span>
+                    <span class="menu-tag">③ テスト送信</span>
+                  </div>
+                  <div class="step-detail">
+                    Slack DM / Email を切替可能。自分のSlack ID（<code>U...</code>）またはメールアドレスへ1件試し送りして見た目を確認（O列は更新されません）。
+                  </div>
+                </div>
+              </label>
+
+              <label class="step-item">
+                <input type="checkbox" class="step-check" data-step="s4">
+                <div class="step-body">
+                  <div class="step-head">
+                    <span class="step-num">4</span>
+                    受付用QRコードの一斉送信
+                    <span class="menu-tag">④ 受付用QRコードを一斉送信</span>
+                  </div>
+                  <div class="step-detail">
+                    <strong>N列あり ＆ O列空欄</strong> の参加者へ送信し、完了ごとにO列へ日時を記録します（二重送信を自動防止）。
+                  </div>
+                </div>
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <!-- 右カラム：当日受付＆シート早見表 -->
+        <div class="col">
+          <!-- 当日受付パネル -->
+          <section class="panel">
+            <div class="panel-title">
+              <h2>📱 3. 当日受付（Premium QR Scanner v03）</h2>
+              <span class="pill pill-emerald">Webアプリで完結</span>
+            </div>
+
+            <div class="overlay-demo" aria-label="読取時の3秒3行表示イメージ">
+              <div class="overlay-demo-label">▼ QR読取時の「3秒間・大きく3行表示」イメージ ▼</div>
+              <div class="overlay-demo-line1">TBT261219-001（参加ID）</div>
+              <div class="overlay-demo-line2">kiri（Slack表示名 / 氏名）</div>
+              <div class="overlay-demo-line3">2: 一般+懇親会 / 1: 未払</div>
+            </div>
+
+            <div class="scanner-grid">
+              <div class="mini-card is-green">
+                <strong>📌 モード別に分離記録</strong>
+                <code>checkIn</code>（受付）と <code>receipt</code>（領収等）をプルダウン切替。別シートへ同時進行で記録可能。
+              </div>
+              <div class="mini-card is-sky">
+                <strong>⌨️ QR忘れは「番号手入力」</strong>
+                Prefix（<code>TBT261219-</code>等）を自動付与。番号だけ打つと名簿プレビューが出て即登録OK。
+              </div>
+              <div class="mini-card">
+                <strong>🛡️ 重複スキャン完全ブロック</strong>
+                同一モードで2回目の読取は赤い警告画面で自動防止。別モードなら問題なく受付可能。
+              </div>
+              <div class="mini-card">
+                <strong>📡 電波が弱くても消えない</strong>
+                端末内に自動保存し、5秒ごとに自動再送。当日名簿追加時は「🔄 再読込」で即時反映。
+              </div>
+            </div>
+          </section>
+
+          <!-- スプレッドシート重要列の早見表 -->
+          <section class="panel grow">
+            <div class="panel-title">
+              <h2>📊 4. スプレッドシート重要列 早見表</h2>
+              <span class="pill pill-sky">participants / settings</span>
+            </div>
+            <table class="ref-table">
+              <thead>
+                <tr>
+                  <th style="width: 72px;">列</th>
+                  <th style="width: 175px;">項目名</th>
+                  <th>役割・ルール</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="col-chip">A</span></td>
+                  <td><strong>参加ID（QR値）</strong></td>
+                  <td>QRの中身（例：<code>TBT261219-001</code>）</td>
+                </tr>
+                <tr>
+                  <td><span class="col-chip">C</span></td>
+                  <td><strong>Slack表示名</strong></td>
+                  <td>入場証 ＆ 当日2行目に大きく表示（空ならB列氏名）</td>
+                </tr>
+                <tr>
+                  <td><span class="col-chip">D / E</span></td>
+                  <td><strong>Slack ID / Email</strong></td>
+                  <td>一斉送信の宛先（通知方法に応じて自動使用）</td>
+                </tr>
+                <tr>
+                  <td><span class="col-chip">F / K</span></td>
+                  <td><strong>参加区分 / 支払</strong></td>
+                  <td>当日3行目に黄色で強調表示（受付確認用）</td>
+                </tr>
+                <tr>
+                  <td><span class="col-chip">H</span></td>
+                  <td><strong>申込ステータス</strong></td>
+                  <td><code>参加予定</code> / <code>キャンセル</code>（キャンセル行は自動スキップ）</td>
+                </tr>
+                <tr>
+                  <td><span class="col-chip">N / O</span></td>
+                  <td><strong>QR URL / 送信日時</strong></td>
+                  <td>自動記録列（空欄＝未処理として自動判定）</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </main>
+
+      <!-- 4. 下部バー：困ったときの即解決チートシート -->
+      <footer class="faq-bar">
+        <div class="faq-title">💡 よくある困りごと ＆ 現場での即解決ガイド</div>
+        <div class="faq-grid">
+          <div class="faq-item">
+            <div class="faq-q">Q. 人数が多くて途中で止まった</div>
+            <div class="faq-a">GASの6分制限を避ける安全中断です。<strong>同じメニューをもう一度押すだけ</strong>で続きから再開します。</div>
+          </div>
+          <div class="faq-item">
+            <div class="faq-q">Q. 後から参加者が増えた</div>
+            <div class="faq-a"><code>participants</code> に行を追加し、メニュー②→④を実行。<strong>未処理の人だけ</strong>に生成・送信されます。</div>
+          </div>
+          <div class="faq-item">
+            <div class="faq-q">Q. QRのピントが合いにくい</div>
+            <div class="faq-a">カメラ映像を<strong>ポンッとタップ</strong>するとピントを再調整します（対応端末は自動でAF ON）。</div>
+          </div>
+          <div class="faq-item">
+            <div class="faq-q">Q. QRを忘れた参加者が来た</div>
+            <div class="faq-a">親画面の<strong>「⌨️ 番号手入力」</strong>欄に番号だけ入力して登録。QRスキャンと全く同じ形で記録されます。</div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1920 x 1200 px キャンバスの自動フィット表示（1920x1200以上では原寸100%）
+    // =========================================================================
+    function fitStageToViewport() {
+      const stage = document.getElementById('stage');
+      if (!stage) return;
+      const scaleX = window.innerWidth / 1920;
+      const scaleY = window.innerHeight / 1200;
+      const scale = Math.min(1, scaleX, scaleY);
+      stage.style.transform = `scale(${scale})`;
+    }
+
+    // =========================================================================
+    // 進捗チェックボックスの保存（ブラウザを閉じてもチェック状態を保持）
+    // =========================================================================
+    const CHECK_STORAGE_KEY = 'nonproken_event_support_v01_checks';
+
+    function loadChecks() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(CHECK_STORAGE_KEY) || '{}');
+        document.querySelectorAll('.step-check').forEach((cb) => {
+          const key = cb.dataset.step;
+          cb.checked = !!saved[key];
+          cb.closest('.step-item').classList.toggle('done', cb.checked);
+        });
+      } catch (e) {}
+    }
+
+    function saveChecks() {
+      const state = {};
+      document.querySelectorAll('.step-check').forEach((cb) => {
+        state[cb.dataset.step] = cb.checked;
+        cb.closest('.step-item').classList.toggle('done', cb.checked);
+      });
+      try {
+        localStorage.setItem(CHECK_STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function resetChecks() {
+      document.querySelectorAll('.step-check').forEach((cb) => {
+        cb.checked = false;
+        cb.closest('.step-item').classList.remove('done');
+      });
+      try {
+        localStorage.removeItem(CHECK_STORAGE_KEY);
+      } catch (e) {}
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      fitStageToViewport();
+      loadChecks();
+      document.querySelectorAll('.step-check').forEach((cb) => {
+        cb.addEventListener('change', saveChecks);
+      });
+    });
+
+    window.addEventListener('resize', fitStageToViewport);
+  </script>
+</body>
+</html>
