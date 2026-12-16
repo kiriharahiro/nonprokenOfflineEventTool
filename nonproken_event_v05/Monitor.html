@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>リアルタイムコンソール＆登壇進行 v05 v01</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #f4f7fc;
+      --bg-card: #ffffff;
+      --text-primary: #1e293b;
+      --text-secondary: #64748b;
+
+      --color-checkin: #2563eb;
+      --color-checkin-bg: #eff6ff;
+      --color-checkin-border: #60a5fa;
+
+      --color-receipt: #059669;
+      --color-receipt-bg: #ecfdf5;
+      --color-receipt-border: #34d399;
+
+      --color-pending: #d97706;
+      --color-pending-bg: #fffbeb;
+      --color-pending-border: #fbbf24;
+
+      --color-unpaid: #e11d48;
+      --color-unpaid-bg: #fff1f2;
+      --color-unpaid-border: #fb7185;
+
+      --shadow-sm: 0 2px 4px rgba(148, 163, 184, 0.08);
+      --shadow-md: 0 10px 18px -4px rgba(15, 23, 42, 0.12);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Outfit', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.5;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ヘッダー（CheckIn CheckOut モニター準拠） */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      padding: 18px 22px;
+      border-radius: var(--radius);
+      color: #ffffff;
+      box-shadow: var(--shadow-md);
+    }
+
+    .header-title h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .header-title p {
+      font-size: 0.82rem;
+      opacity: 0.88;
+      margin-top: 3px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-badge {
+      background-color: rgba(255, 255, 255, 0.18);
+      padding: 6px 12px;
+      border-radius: 9999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      backdrop-filter: blur(4px);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #34d399;
+      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+      animation: pulse 1.8s infinite;
+    }
+
+    .pulse-dot.paused {
+      background-color: #fbbf24;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+
+    .hdr-btn {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-family: inherit;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .hdr-btn:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    /* サマリーカード（クリックで絞り込み可能） */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 1024px) {
+      .summary-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 600px) {
+      .summary-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .summary-card {
+      background: var(--bg-card);
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: var(--shadow-sm);
+      text-align: left;
+    }
+
+    .summary-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .summary-card.active {
+      border-color: #1e3a8a;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+    }
+
+    .summary-card.card-checkin { border-left: 5px solid var(--color-checkin); }
+    .summary-card.card-unattended { border-left: 5px solid var(--color-pending); }
+    .summary-card.card-receipt { border-left: 5px solid var(--color-receipt); }
+    .summary-card.card-unpaid { border-left: 5px solid var(--color-unpaid); }
+    .summary-card.card-alert { border-left: 5px solid #dc2626; background: #fffafa; }
+
+    .summary-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .summary-value {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+
+    .summary-card.card-checkin .summary-value { color: var(--color-checkin); }
+    .summary-card.card-unattended .summary-value { color: var(--color-pending); }
+    .summary-card.card-receipt .summary-value { color: var(--color-receipt); }
+    .summary-card.card-unpaid .summary-value { color: var(--color-unpaid); }
+    .summary-card.card-alert .summary-value { color: #dc2626; }
+
+    /* コントロールバー */
+    .controls-panel {
+      background: var(--bg-card);
+      border: 1px solid #e2e8f0;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .controls-left {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 190px;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--color-checkin);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .filter-select {
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: inherit;
+      background: #ffffff;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .view-switch {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+
+    .view-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .view-btn.active {
+      background: #ffffff;
+      color: var(--color-checkin);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* カードグリッド */
+    .members-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .member-card {
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .member-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    /* 状態別のカード枠・背景色 */
+    .member-card.state-both {
+      background: #f0fdf4;
+      border-color: #10b981;
+    }
+
+    .member-card.state-checkin-only {
+      background: #eff6ff;
+      border-color: #3b82f6;
+    }
+
+    .member-card.state-receipt-only {
+      background: #ecfdf5;
+      border-color: #34d399;
+    }
+
+    .member-card.state-waiting {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .id-badge {
+      font-family: 'Outfit', monospace;
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .cat-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      color: #475569;
+    }
+
+    .member-name {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .member-subname {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .status-badges {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .ts-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 9px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .ts-pill.checkin-on {
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-weight: 600;
+    }
+
+    .ts-pill.checkin-off {
+      background: #fef08a;
+      color: #1e293b;
+      border: 2px dashed #a16207;
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+    }
+
+    .ts-pill.receipt-on {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      font-weight: 600;
+    }
+
+    .ts-pill.receipt-pre {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #7dd3fc;
+      font-weight: 600;
+    }
+
+    .ts-pill.receipt-off {
+      background: #dc2626;
+      color: #ffffff;
+      border: 2px solid #7f1d1d;
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      box-shadow: 0 2px 4px rgba(220, 38, 38, 0.28);
+    }
+
+    .ts-pill.checkin-off .ts-time {
+      color: #475569;
+      font-weight: 900;
+    }
+
+    .ts-pill.receipt-off .ts-time {
+      color: #ffffff;
+      font-weight: 900;
+    }
+
+    .ts-time {
+      font-family: 'Outfit', monospace;
+      font-weight: 800;
+    }
+
+    /* テーブル表示 */
+    .table-wrap {
+      background: #ffffff;
+      border-radius: var(--radius);
+      border: 1px solid #e2e8f0;
+      box-shadow: var(--shadow-sm);
+      overflow-x: auto;
+      display: none;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid #f1f5f9;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: var(--text-secondary);
+      position: sticky;
+      top: 0;
+    }
+
+    tr:hover td {
+      background: #f8fafc;
+    }
+
+    .inline-pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .extra-section {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: none;
+    }
+
+    .extra-section h3 {
+      font-size: 0.9rem;
+      color: #9a3412;
+      margin-bottom: 8px;
+    }
+
+    .empty-msg {
+      background: #ffffff;
+      border-radius: var(--radius);
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-weight: 600;
+      border: 1px dashed #cbd5e1;
+    }
+
+    /* v05 タブ・登壇順・ランチャー・管理者モード */
+    .mode-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .mode-tab-btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #475569;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mode-tab-btn.active {
+      background: #1e293b;
+      color: #ffffff;
+      border-color: #1e293b;
+    }
+    .stage-panel { display: none; }
+    .stage-panel.is-visible { display: block; }
+    .admin-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .btn-next-presenter {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-next-presenter:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .stage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stage-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 16px;
+      transition: all 0.2s ease;
+      flex-wrap: wrap;
+    }
+    .stage-item.is-done {
+      opacity: 0.45;
+      background: #f8fafc;
+      border-color: #e2e8f0;
+    }
+    .stage-item.is-current {
+      border: 2px solid #2563eb;
+      background: #eff6ff;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14);
+    }
+    .stage-item.is-next {
+      border: 1.5px solid #10b981;
+      background: #ecfdf5;
+    }
+    .stage-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .stage-order-num {
+      min-width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #e2e8f0;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+    .stage-item.is-current .stage-order-num {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .stage-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #cbd5e1;
+      flex-shrink: 0;
+      background: #e2e8f0;
+    }
+    .stage-avatar-fallback {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+    }
+    .stage-name {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .stage-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+    .stage-badge-cur { background: #2563eb; color: #fff; }
+    .stage-badge-next { background: #059669; color: #fff; }
+    .stage-badge-done { background: #cbd5e1; color: #475569; }
+    .stage-info {
+      width: 240px;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+    .stage-checkin-col {
+      width: 108px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    .stage-checkin-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .stage-checkin-pill.is-in {
+      background: #dbeafe;
+      color: #1e40af;
+      border: 1px solid #93c5fd;
+    }
+    .stage-checkin-pill.is-out {
+      background: #fef08a;
+      color: #1e293b;
+      border: 1.5px dashed #a16207;
+    }
+    @media (max-width: 640px) {
+      .stage-info {
+        width: auto;
+        flex: 1;
+      }
+      .stage-checkin-col {
+        width: auto;
+      }
+    }
+    .stage-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .btn-slide-open {
+      background: #0f172a;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .btn-slide-download {
+      background: #1d4ed8;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .btn-slide-disabled {
+      background: #e2e8f0;
+      color: #94a3b8;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .admin-chk-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .admin-chk-label input { width: 16px; height: 16px; cursor: pointer; }
+
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="header-title">
+        <h1>📊 リアルタイムコンソール＆登壇進行 v05</h1>
+        <p id="header-sub">名簿一覧 × checkIn（青）× receipt（緑）タイムスタンプ統合モニター</p>
+      </div>
+      <div class="header-actions">
+        <div class="status-badge">
+          <span id="pulse-dot" class="pulse-dot"></span>
+          <span id="sync-label">読込中...</span>
+        </div>
+        <button id="btn-toggle-auto" class="hdr-btn" onclick="toggleAutoSync()">⏸ 自動更新 ON</button>
+        <button class="hdr-btn" onclick="refreshAll()">🔄 今すぐ更新</button>
+        <button type="button" id="btn-switch-scanner" class="hdr-btn" onclick="switchToScanner()" disabled title="QRスキャナー画面へ切り替え">📷 読込中...</button>
+      </div>
+    </header>
+
+    <div class="mode-tabs">
+      <button type="button" id="tab-monitor" class="mode-tab-btn active" onclick="switchMainTab('monitor')">📊 受付・集金一覧</button>
+      <button type="button" id="tab-stage" class="mode-tab-btn" onclick="switchMainTab('stage')">🎤 登壇順・資料ランチャー</button>
+      <button type="button" id="tab-admin" class="mode-tab-btn" style="display: none;" onclick="switchMainTab('admin')">🛠 登壇進行（管理者）</button>
+    </div>
+
+    <div id="panel-console">
+    <!-- クリックで絞り込みできるサマリーカード -->
+    <div class="summary-grid">
+      <button type="button" class="summary-card active" data-filter="all" onclick="setStatusFilter('all')">
+        <div class="summary-label">👥 名簿総数</div>
+        <div id="cnt-total" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-checkin" data-filter="checkedIn" onclick="setStatusFilter('checkedIn')">
+        <div class="summary-label">✅ 来場者 (checkIn)</div>
+        <div id="cnt-checkin" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-unattended" data-filter="notCheckedIn" onclick="setStatusFilter('notCheckedIn')">
+        <div class="summary-label">⏳ 未来場者</div>
+        <div id="cnt-unattended" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-receipt" data-filter="paid" onclick="setStatusFilter('paid')">
+        <div class="summary-label">💰 領収済 (receipt等)</div>
+        <div id="cnt-paid" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-unpaid" data-filter="unpaid" onclick="setStatusFilter('unpaid')">
+        <div class="summary-label">❗ 未領収</div>
+        <div id="cnt-unpaid" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-alert" data-filter="checkedInUnpaid" onclick="setStatusFilter('checkedInUnpaid')">
+        <div class="summary-label">⚠️ 来場済・未領収</div>
+        <div id="cnt-alert" class="summary-value">0</div>
+      </button>
+    </div>
+
+    <!-- 検索・フィルター・表示切替 -->
+    <div class="controls-panel">
+      <div class="controls-left">
+        <input id="search-input" class="search-input" type="text" placeholder="🔍 参加ID・Slack名・氏名で検索..." oninput="renderList()">
+        <select id="category-filter" class="filter-select" onchange="renderList()">
+          <option value="">すべての参加区分</option>
+        </select>
+        <select id="sort-select" class="filter-select" onchange="renderList()">
+          <option value="roster">名簿順</option>
+          <option value="checkinDesc">参加時刻が新しい順</option>
+          <option value="receiptDesc">支払時刻が新しい順</option>
+        </select>
+      </div>
+      <div class="view-switch">
+        <button id="btn-view-card" class="view-btn active" onclick="setViewMode('card')">🃏 カード表示</button>
+        <button id="btn-view-table" class="view-btn" onclick="setViewMode('table')">📋 テーブル表示</button>
+      </div>
+    </div>
+
+    <!-- 一覧表示領域 -->
+    <div id="cards-container" class="members-grid"></div>
+
+    <div id="table-container" class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>参加ID</th>
+            <th>表示名（Slack / 氏名）</th>
+            <th>参加区分</th>
+            <th>参加状況 (checkIn)</th>
+            <th>支払状況 (receipt / 名簿)</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+
+    <div id="empty-msg" class="empty-msg" style="display:none;">該当する参加者がいません。</div>
+
+    <!-- 名簿外スキャン検知 -->
+    <div id="extra-section" class="extra-section">
+      <h3>⚠️ 名簿外のスキャン打刻（participants シートに未登録の ID）</h3>
+      <div id="extra-list" style="font-size:0.82rem; color:#7c2d12;"></div>
+    </div>
+    </div> <!-- /#panel-console -->
+
+    <!-- 参加者・司会用：登壇順＆資料ランチャー -->
+    <div id="panel-stage" class="stage-panel">
+      <div id="stage-list-public" class="stage-list"></div>
+    </div>
+
+    <!-- 管理者専用：登壇中チェックボックス操作パネル -->
+    <div id="panel-admin" class="stage-panel">
+      <div class="admin-toolbar">
+        <div style="font-size:0.86rem; color:#1e3a8a; font-weight:700;">
+          🎤 R列（登壇中 True/False）をスプレッドシートとリアルタイム同期します
+        </div>
+        <button type="button" id="btn-next-presenter" class="btn-next-presenter" onclick="advanceNextPresenter()">
+          ▶ 次の人を登壇中（TRUE）にする
+        </button>
+      </div>
+      <div id="stage-list-admin" class="stage-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const PAID_KEYWORDS = ['済', '支払済', '領収済', '決済済', 'paid', '無料', '招待'];
+    const POLL_INTERVAL_MS = 5000;
+
+    let rosterList = [];
+    let checkInMap = {};
+    let receiptMap = {};
+    let currentFilter = 'all';
+    let currentView = 'card';
+    let autoSyncEnabled = true;
+    let pollTimer = null;
+
+    const INITIAL_VIEW_MODE = '<?= typeof initialView !== "undefined" ? initialView : "monitor" ?>';
+    let activeMainTab = (INITIAL_VIEW_MODE === 'stage' || INITIAL_VIEW_MODE === 'admin') ? INITIAL_VIEW_MODE : 'monitor';
+
+    if (INITIAL_VIEW_MODE === 'admin') {
+      document.getElementById('tab-admin').style.display = '';
+    }
+    if (INITIAL_VIEW_MODE === 'stage') {
+      const modeTabsEl = document.querySelector('.mode-tabs');
+      if (modeTabsEl) modeTabsEl.style.display = 'none';
+      const scannerBtnEl = document.getElementById('btn-switch-scanner');
+      if (scannerBtnEl) scannerBtnEl.style.display = 'none';
+    }
+
+    function switchMainTab(tabKey) {
+      if (tabKey === 'admin' && INITIAL_VIEW_MODE !== 'admin') return;
+      if (INITIAL_VIEW_MODE === 'stage' && tabKey !== 'stage') return;
+      activeMainTab = tabKey;
+      document.getElementById('tab-monitor').classList.toggle('active', tabKey === 'monitor');
+      document.getElementById('tab-stage').classList.toggle('active', tabKey === 'stage');
+      document.getElementById('tab-admin').classList.toggle('active', tabKey === 'admin');
+      document.getElementById('panel-console').style.display = (tabKey === 'monitor') ? 'block' : 'none';
+      document.getElementById('panel-stage').classList.toggle('is-visible', tabKey === 'stage');
+      document.getElementById('panel-admin').classList.toggle('is-visible', tabKey === 'admin');
+      renderStagePanels();
+    }
+
+    function getOrderedSpeakers() {
+      const speakers = rosterList.filter(r => r.stageOrder !== null || r.presentationUrl || r.isCurrentPresenter);
+      speakers.sort((a, b) => {
+        const ao = a.stageOrder !== null ? a.stageOrder : 99999;
+        const bo = b.stageOrder !== null ? b.stageOrder : 99999;
+        if (ao !== bo) return ao - bo;
+        return a.sheetRow - b.sheetRow;
+      });
+      return speakers;
+    }
+
+    function buildSlideActionHtml(rawUrl, isAdmin, isBeforeStage) {
+      if (!rawUrl) {
+        return '<span class="btn-slide-disabled">資料未登録</span>';
+      }
+      if (!isAdmin && isBeforeStage) {
+        return '<span class="btn-slide-disabled" title="登壇開始後にアクセスできます">🔒 登壇後に公開</span>';
+      }
+
+      const url = String(rawUrl).trim();
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+      // スマホの参加者画面はプレビュー表示のまま、PC・管理者画面ではOffice/PDF/Driveファイルを直接ダウンロードへ切り替え
+      if (!isAdmin && isMobile) {
+        return `<a class="btn-slide-open" href="${escapeHtml(url)}" target="_blank" rel="noopener">📄 登壇資料を開く</a>`;
+      }
+
+      const lower = url.toLowerCase();
+      const isWebSlideApp =
+        lower.indexOf('docs.google.com/presentation') !== -1 ||
+        lower.indexOf('docs.google.com/document') !== -1 ||
+        lower.indexOf('docs.google.com/spreadsheets') !== -1 ||
+        lower.indexOf('canva.com') !== -1;
+
+      if (!isWebSlideApp) {
+        // Google Drive ファイルURL (/file/d/ID または ?id=ID) を強制ダウンロードURLに変換
+        if (lower.indexOf('drive.google.com') !== -1) {
+          const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+          if (m && m[1]) {
+            const dlUrl = `https://drive.google.com/uc?export=download&id=${m[1]}`;
+            return `<a class="btn-slide-download" href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" title="PCにダウンロードしてから開きます">📥 DLして開く</a>`;
+          }
+        }
+        // Office / PDF 等の直リンク
+        if (/\.(pdf|pptx?|ppsx|key|docx?|xlsx?|zip)(\?|#|$)/i.test(lower)) {
+          return `<a class="btn-slide-download" href="${escapeHtml(url)}" download target="_blank" rel="noopener" title="PCにダウンロードしてから開きます">📥 DLして開く</a>`;
+        }
+      }
+
+      return `<a class="btn-slide-open" href="${escapeHtml(url)}" target="_blank" rel="noopener">📄 登壇資料を開く</a>`;
+    }
+
+    function renderStagePanels() {
+      const speakers = getOrderedSpeakers();
+      // R列がTRUEの人のうち最後のインデックスを「現在の登壇中」と判定（次々ON運用に対応）
+      let currentIdx = -1;
+      speakers.forEach((sp, i) => {
+        if (sp.isCurrentPresenter) currentIdx = i;
+      });
+
+      const buildItemHtml = (sp, idx, isAdmin) => {
+        const isDone = (currentIdx !== -1 && idx < currentIdx);
+        const isCurrent = (idx === currentIdx);
+        const isNext = (currentIdx !== -1 && idx === currentIdx + 1) || (currentIdx === -1 && idx === 0);
+
+        let itemClass = 'stage-item';
+        let badgeHtml = '';
+        if (isCurrent) {
+          itemClass += ' is-current';
+          badgeHtml = '<span class="stage-badge stage-badge-cur">🎤 ただいま登壇中</span>';
+        } else if (isDone) {
+          itemClass += ' is-done';
+          badgeHtml = '<span class="stage-badge stage-badge-done">✔ 登壇済</span>';
+        } else if (isNext) {
+          itemClass += ' is-next';
+          badgeHtml = '<span class="stage-badge stage-badge-next">⏭ 次の登壇者</span>';
+        }
+
+        const initialChar = escapeHtml((sp.displayName || '?').slice(0, 1));
+        const avatarHtml = sp.iconUrl
+          ? `<img class="stage-avatar" src="${escapeHtml(sp.iconUrl)}" alt="" onerror="this.style.display='none'">`
+          : `<div class="stage-avatar-fallback">${initialChar}</div>`;
+
+        const isCheckedIn = !!(checkInMap[sp.id] || sp.rosterCheckInAt);
+        const checkinPillHtml = isCheckedIn
+          ? '<span class="stage-checkin-pill is-in">✅ 来場済</span>'
+          : '<span class="stage-checkin-pill is-out">⏳ 未来場</span>';
+
+        const isBeforeStage = !isCurrent && !isDone;
+        const slideBtnHtml = buildSlideActionHtml(sp.presentationUrl, isAdmin, isBeforeStage);
+
+        const adminControlHtml = isAdmin
+          ? `<label class="admin-chk-label">
+               <input type="checkbox" ${sp.isCurrentPresenter ? 'checked' : ''} onchange="togglePresenterRow(${sp.sheetRow}, this.checked, this)">
+               登壇中 (R列)
+             </label>`
+          : '';
+
+        return `
+          <div class="${itemClass}">
+            <div class="stage-left">
+              <div class="stage-order-num">${escapeHtml(sp.stageOrderLabel || String(idx + 1))}</div>
+              ${avatarHtml}
+              <div class="stage-info">
+                <div class="stage-name">${escapeHtml(sp.displayName)}${badgeHtml}</div>
+                <div style="font-size:0.76rem;color:#64748b;">${escapeHtml(sp.category || '')}</div>
+              </div>
+              <div class="stage-checkin-col">
+                ${checkinPillHtml}
+              </div>
+            </div>
+            <div class="stage-actions">
+              ${slideBtnHtml}
+              ${adminControlHtml}
+            </div>
+          </div>
+        `;
+      };
+
+      const pubEl = document.getElementById('stage-list-public');
+      const admEl = document.getElementById('stage-list-admin');
+      if (speakers.length === 0) {
+        const empty = '<div class="empty-msg">登壇順データ（P列）がまだ登録されていません。</div>';
+        if (pubEl) pubEl.innerHTML = empty;
+        if (admEl) admEl.innerHTML = empty;
+        return;
+      }
+      if (pubEl) pubEl.innerHTML = speakers.map((s, i) => buildItemHtml(s, i, false)).join('');
+      if (admEl) admEl.innerHTML = speakers.map((s, i) => buildItemHtml(s, i, true)).join('');
+    }
+
+    function applyPresenterMap(presenterMap) {
+      if (!presenterMap) return;
+      rosterList.forEach(r => {
+        const key = String(r.sheetRow);
+        if (key in presenterMap) {
+          r.isCurrentPresenter = !!presenterMap[key];
+        }
+      });
+      renderStagePanels();
+    }
+
+    function togglePresenterRow(sheetRow, isOn, chkEl) {
+      if (typeof google === 'undefined') return;
+      if (chkEl) chkEl.disabled = true;
+      updateSyncLabel('R列を更新中...');
+      google.script.run
+        .withSuccessHandler(res => {
+          if (chkEl) chkEl.disabled = false;
+          if (res && res.success) {
+            applyPresenterMap(res.presenterMap);
+            updateSyncLabel('R列を更新しました');
+          } else {
+            if (chkEl) chkEl.checked = !isOn;
+            alert('更新エラー: ' + ((res && res.error) || '失敗'));
+          }
+        })
+        .withFailureHandler(err => {
+          if (chkEl) { chkEl.disabled = false; chkEl.checked = !isOn; }
+          alert('通信エラー: ' + (err.message || err));
+        })
+        .setPresenterActive(sheetRow, isOn);
+    }
+
+    function advanceNextPresenter() {
+      const speakers = getOrderedSpeakers();
+      if (speakers.length === 0) return;
+      let currentIdx = -1;
+      speakers.forEach((sp, i) => { if (sp.isCurrentPresenter) currentIdx = i; });
+      const nextIdx = currentIdx + 1;
+      if (nextIdx >= speakers.length) {
+        alert('全員の登壇が完了しています！');
+        return;
+      }
+      const target = speakers[nextIdx];
+      const btn = document.getElementById('btn-next-presenter');
+      if (btn) btn.disabled = true;
+      updateSyncLabel(`${target.displayName} さんを登壇中(TRUE)へ更新中...`);
+      google.script.run
+        .withSuccessHandler(res => {
+          if (btn) btn.disabled = false;
+          if (res && res.success) {
+            applyPresenterMap(res.presenterMap);
+            updateSyncLabel(`登壇中を更新: ${target.displayName}`);
+          } else {
+            alert('更新エラー: ' + ((res && res.error) || '失敗'));
+          }
+        })
+        .withFailureHandler(err => {
+          if (btn) btn.disabled = false;
+          alert('通信エラー: ' + (err.message || err));
+        })
+        .setPresenterActive(target.sheetRow, true);
+    }
+
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isPrePaid(statusText) {
+      const s = String(statusText || '').trim().toLowerCase();
+      if (!s) return false;
+      if (s.indexOf('未') !== -1) return false;
+      return PAID_KEYWORDS.some(k => s.indexOf(k.toLowerCase()) !== -1);
+    }
+
+    function computeMergedRecords() {
+      const rosterIdSet = new Set();
+      const merged = rosterList.map(item => {
+        rosterIdSet.add(item.id);
+        const ci = checkInMap[item.id] || null;
+        const rc = receiptMap[item.id] || null;
+        const prePaid = !rc && isPrePaid(item.rosterPaymentStatus);
+        const isPaid = Boolean(rc || prePaid);
+
+        return {
+          ...item,
+          checkIn: ci,
+          receipt: rc,
+          isCheckedIn: Boolean(ci),
+          isPrePaid: prePaid,
+          isPaid: isPaid
+        };
+      });
+
+      // 名簿外スキャン検出
+      const extraIds = new Set([...Object.keys(checkInMap), ...Object.keys(receiptMap)]);
+      const extras = [];
+      extraIds.forEach(id => {
+        if (!rosterIdSet.has(id)) {
+          extras.push({
+            id: id,
+            checkIn: checkInMap[id] || null,
+            receipt: receiptMap[id] || null
+          });
+        }
+      });
+
+      return { merged, extras };
+    }
+
+    function populateCategoryFilter() {
+      const select = document.getElementById('category-filter');
+      const prev = select.value;
+      const cats = Array.from(new Set(rosterList.map(r => r.category).filter(Boolean)));
+      select.innerHTML = '<option value="">すべての参加区分</option>';
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      });
+      if (cats.includes(prev)) {
+        select.value = prev;
+      }
+    }
+
+    function setStatusFilter(filterKey) {
+      currentFilter = filterKey;
+      document.querySelectorAll('.summary-card').forEach(el => {
+        el.classList.toggle('active', el.dataset.filter === filterKey);
+      });
+      renderList();
+    }
+
+    function setViewMode(mode) {
+      currentView = mode;
+      document.getElementById('btn-view-card').classList.toggle('active', mode === 'card');
+      document.getElementById('btn-view-table').classList.toggle('active', mode === 'table');
+      renderList();
+    }
+
+    function renderList() {
+      const { merged, extras } = computeMergedRecords();
+
+      // サマリー集計
+      const total = merged.length;
+      const checkedInCnt = merged.filter(r => r.isCheckedIn).length;
+      const unattendedCnt = total - checkedInCnt;
+      const paidCnt = merged.filter(r => r.isPaid).length;
+      const unpaidCnt = total - paidCnt;
+      const alertCnt = merged.filter(r => r.isCheckedIn && !r.isPaid).length;
+
+      document.getElementById('cnt-total').innerText = total;
+      document.getElementById('cnt-checkin').innerText = checkedInCnt;
+      document.getElementById('cnt-unattended').innerText = unattendedCnt;
+      document.getElementById('cnt-paid').innerText = paidCnt;
+      document.getElementById('cnt-unpaid').innerText = unpaidCnt;
+      document.getElementById('cnt-alert').innerText = alertCnt;
+
+      // 絞り込み
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const cat = document.getElementById('category-filter').value;
+      const sortMode = document.getElementById('sort-select').value;
+
+      let filtered = merged.filter(r => {
+        if (currentFilter === 'checkedIn' && !r.isCheckedIn) return false;
+        if (currentFilter === 'notCheckedIn' && r.isCheckedIn) return false;
+        if (currentFilter === 'paid' && !r.isPaid) return false;
+        if (currentFilter === 'unpaid' && r.isPaid) return false;
+        if (currentFilter === 'checkedInUnpaid' && !(r.isCheckedIn && !r.isPaid)) return false;
+        if (cat && r.category !== cat) return false;
+        if (q) {
+          const hay = `${r.id} ${r.slackName} ${r.name} ${r.category}`.toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      if (sortMode === 'checkinDesc') {
+        filtered.sort((a, b) => (b.checkIn ? b.checkIn.ms : 0) - (a.checkIn ? a.checkIn.ms : 0));
+      } else if (sortMode === 'receiptDesc') {
+        filtered.sort((a, b) => (b.receipt ? b.receipt.ms : 0) - (a.receipt ? a.receipt.ms : 0));
+      } else {
+        filtered.sort((a, b) => a.rowNo - b.rowNo);
+      }
+
+      const cardsEl = document.getElementById('cards-container');
+      const tableWrapEl = document.getElementById('table-container');
+      const tableBodyEl = document.getElementById('table-body');
+      const emptyEl = document.getElementById('empty-msg');
+
+      if (filtered.length === 0) {
+        cardsEl.innerHTML = '';
+        tableBodyEl.innerHTML = '';
+        cardsEl.style.display = 'none';
+        tableWrapEl.style.display = 'none';
+        emptyEl.style.display = 'block';
+      } else {
+        emptyEl.style.display = 'none';
+        if (currentView === 'card') {
+          tableWrapEl.style.display = 'none';
+          cardsEl.style.display = 'grid';
+          cardsEl.innerHTML = filtered.map(r => {
+            let stateClass = 'state-waiting';
+            if (r.isCheckedIn && r.isPaid) stateClass = 'state-both';
+            else if (r.isCheckedIn) stateClass = 'state-checkin-only';
+            else if (r.isPaid) stateClass = 'state-receipt-only';
+
+            const ciHtml = r.checkIn
+              ? `<div class="ts-pill checkin-on"><span>✅ 来場済 (checkIn)</span><span class="ts-time">${escapeHtml(r.checkIn.timeStr)}</span></div>`
+              : `<div class="ts-pill checkin-off"><span><strong>⏳ 未来場</strong></span><span class="ts-time">--:--:--</span></div>`;
+
+            let rcHtml = '';
+            if (r.receipt) {
+              rcHtml = `<div class="ts-pill receipt-on"><span>💰 領収済 (receipt)</span><span class="ts-time">${escapeHtml(r.receipt.timeStr)}</span></div>`;
+            } else if (r.isPrePaid) {
+              rcHtml = `<div class="ts-pill receipt-pre"><span>💳 事前支払済</span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus)}</span></div>`;
+            } else {
+              rcHtml = `<div class="ts-pill receipt-off"><span><strong>⚠️ 未領収</strong></span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus || '未')}</span></div>`;
+            }
+
+            const subLine = (r.name && r.slackName && r.name !== r.slackName)
+              ? `<div class="member-subname">${escapeHtml(r.name)}</div>`
+              : '';
+
+            return `
+              <div class="member-card ${stateClass}">
+                <div class="card-top">
+                  <span class="id-badge">${escapeHtml(r.id)}</span>
+                  <span class="cat-badge">${escapeHtml(r.category || '区分なし')}</span>
+                </div>
+                <div>
+                  <div class="member-name">${escapeHtml(r.displayName)}</div>
+                  ${subLine}
+                </div>
+                <div class="status-badges">
+                  ${ciHtml}
+                  ${rcHtml}
+                </div>
+              </div>
+            `;
+          }).join('');
+        } else {
+          cardsEl.style.display = 'none';
+          tableWrapEl.style.display = 'block';
+          tableBodyEl.innerHTML = filtered.map(r => {
+            const ciCell = r.checkIn
+              ? `<span class="inline-pill ts-pill checkin-on">✅ ${escapeHtml(r.checkIn.timeStr)}</span>`
+              : `<span class="inline-pill ts-pill checkin-off"><strong>⏳ 未来場</strong></span>`;
+            let rcCell = '';
+            if (r.receipt) {
+              rcCell = `<span class="inline-pill ts-pill receipt-on">💰 ${escapeHtml(r.receipt.timeStr)}</span>`;
+            } else if (r.isPrePaid) {
+              rcCell = `<span class="inline-pill ts-pill receipt-pre">💳 ${escapeHtml(r.rosterPaymentStatus)}</span>`;
+            } else {
+              rcCell = `<span class="inline-pill ts-pill receipt-off"><strong>⚠️ 未領収</strong></span>`;
+            }
+            return `
+              <tr>
+                <td>${r.rowNo}</td>
+                <td><span class="id-badge">${escapeHtml(r.id)}</span></td>
+                <td><strong>${escapeHtml(r.displayName)}</strong></td>
+                <td>${escapeHtml(r.category || '-')}</td>
+                <td>${ciCell}</td>
+                <td>${rcCell}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      // 名簿外スキャン表示
+      const extraSec = document.getElementById('extra-section');
+      const extraListEl = document.getElementById('extra-list');
+      if (extras.length > 0) {
+        extraSec.style.display = 'block';
+        extraListEl.innerHTML = extras.map(ex => {
+          const ci = ex.checkIn ? `checkIn: ${escapeHtml(ex.checkIn.timeStr)}` : '';
+          const rc = ex.receipt ? `receipt: ${escapeHtml(ex.receipt.timeStr)}` : '';
+          return `<div>・<strong>${escapeHtml(ex.id)}</strong>（${[ci, rc].filter(Boolean).join(' / ')}）</div>`;
+        }).join('');
+      } else {
+        extraSec.style.display = 'none';
+      }
+    }
+
+    function updateSyncLabel(text) {
+      const el = document.getElementById('sync-label');
+      if (el) el.innerText = text;
+    }
+
+    function refreshAll() {
+      updateSyncLabel('同期中...');
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.success) {
+            rosterList = res.roster || [];
+            checkInMap = res.checkInMap || {};
+            receiptMap = res.receiptMap || {};
+            if (res.presenterMap) applyPresenterMap(res.presenterMap);
+            if (res.eventTitle || res.spreadsheetName) {
+              const subSuffix = (INITIAL_VIEW_MODE === 'stage')
+                ? '登壇順・資料ランチャー'
+                : 'checkIn（青）× receipt（緑）統合モニター';
+              document.getElementById('header-sub').innerText =
+                `${res.eventTitle || res.spreadsheetName} ｜ ${subSuffix}`;
+            }
+            const scannerBtn = document.getElementById('btn-switch-scanner');
+            if (INITIAL_VIEW_MODE !== 'stage') {
+              if (res.scannerUrl) {
+                window.__scannerTargetUrl = String(res.scannerUrl).trim();
+              }
+              if (scannerBtn) {
+                scannerBtn.disabled = false;
+                scannerBtn.innerText = '📷 スキャナー';
+              }
+            }
+            populateCategoryFilter();
+            renderList();
+            renderStagePanels();
+            updateSyncLabel(`最終同期: ${res.syncedAt}`);
+          } else {
+            updateSyncLabel(`エラー: ${(res && res.error) || '読込失敗'}`);
+          }
+        })
+        .withFailureHandler(err => {
+          updateSyncLabel(`通信エラー: ${err.message || err}`);
+        })
+        .getInitialConsoleData();
+    }
+
+    function switchToScanner() {
+      if (INITIAL_VIEW_MODE === 'stage') return;
+      const url = window.__scannerTargetUrl || '';
+      if (!url) {
+        alert('スキャナーURLが取得できていません。settingsシートの webAppUrl、またはスクリプトプロパティ SCANNER_APP_URL をご確認ください。');
+        return;
+      }
+      const win = window.open(url, '_blank');
+      if (!win) {
+        try {
+          window.top.location.href = url;
+        } catch (e) {}
+      }
+    }
+
+    function pollLiveScans() {
+      if (!autoSyncEnabled) return;
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.success) {
+            checkInMap = res.checkInMap || {};
+            receiptMap = res.receiptMap || {};
+            renderList();
+            if (res.presenterMap) {
+              applyPresenterMap(res.presenterMap);
+            }
+            updateSyncLabel(`自動同期: ${res.syncedAt}`);
+          }
+        })
+        .withFailureHandler(err => {
+          console.warn('pollLiveScans error:', err);
+        })
+        .getLiveScanData();
+    }
+
+    function toggleAutoSync() {
+      autoSyncEnabled = !autoSyncEnabled;
+      const btn = document.getElementById('btn-toggle-auto');
+      const dot = document.getElementById('pulse-dot');
+      btn.innerText = autoSyncEnabled ? '⏸ 自動更新 ON' : '▶ 自動更新 OFF';
+      dot.classList.toggle('paused', !autoSyncEnabled);
+      if (autoSyncEnabled) {
+        pollLiveScans();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      switchMainTab(activeMainTab);
+      refreshAll();
+      pollTimer = setInterval(pollLiveScans, POLL_INTERVAL_MS);
+    });
+  </script>
+</body>
+</html>
