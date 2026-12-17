@@ -798,6 +798,22 @@
       </button>
     </div>
 
+    <!-- 支払方法別 集金集計バー（現金突合用） -->
+    <div id="cash-summary-bar" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div style="flex:1;min-width:170px;background:#fffbeb;border:1.5px solid #f59e0b;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;font-weight:800;color:#92400e;">💴 現金集金合計</span>
+        <span id="sum-cash" style="font-size:1.05rem;font-weight:900;color:#78350f;">0円 (0件)</span>
+      </div>
+      <div style="flex:1;min-width:170px;background:#fef2f2;border:1.5px solid #ef4444;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;font-weight:800;color:#991b1b;">📱 PayPay集金合計</span>
+        <span id="sum-paypay" style="font-size:1.05rem;font-weight:900;color:#7f1d1d;">0円 (0件)</span>
+      </div>
+      <div style="flex:1;min-width:170px;background:#ecfdf5;border:1.5px solid #10b981;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;font-weight:800;color:#065f46;">💰 領収済総額</span>
+        <span id="sum-total-paid" style="font-size:1.05rem;font-weight:900;color:#064e3b;">0円 (0件)</span>
+      </div>
+    </div>
+
     <!-- 検索・フィルター・表示切替 -->
     <div class="controls-panel">
       <div class="controls-left">
@@ -1121,11 +1137,15 @@
         const rc = receiptMap[item.id] || null;
         const prePaid = !rc && isPrePaid(item.rosterPaymentStatus);
         const isPaid = Boolean(rc || prePaid);
+        const resolvedPayMethod = (rc && rc.paymentMethod) ? rc.paymentMethod : (item.paymentMethod || '');
+        const feeNum = Number(String(item.feeAmount || '').replace(/[^\d]/g, '')) || 0;
 
         return {
           ...item,
           checkIn: ci,
           receipt: rc,
+          resolvedPayMethod: resolvedPayMethod,
+          feeNum: feeNum,
           isCheckedIn: Boolean(ci),
           isPrePaid: prePaid,
           isPaid: isPaid
@@ -1197,6 +1217,29 @@
       document.getElementById('cnt-unpaid').innerText = unpaidCnt;
       document.getElementById('cnt-alert').innerText = alertCnt;
 
+      // 支払方法別の金額集計（現金突合用）
+      let cashSum = 0, cashCnt = 0;
+      let paypaySum = 0, paypayCnt = 0;
+      let totalPaidSum = 0;
+      merged.forEach(r => {
+        if (!r.isPaid) return;
+        totalPaidSum += r.feeNum;
+        const pm = String(r.resolvedPayMethod || '').toLowerCase();
+        if (pm.indexOf('現金') !== -1) {
+          cashSum += r.feeNum;
+          cashCnt++;
+        } else if (pm.indexOf('paypay') !== -1) {
+          paypaySum += r.feeNum;
+          paypayCnt++;
+        }
+      });
+      const elCash = document.getElementById('sum-cash');
+      const elPayPay = document.getElementById('sum-paypay');
+      const elTotalPaid = document.getElementById('sum-total-paid');
+      if (elCash) elCash.innerText = `${cashSum.toLocaleString()}円 (${cashCnt}件)`;
+      if (elPayPay) elPayPay.innerText = `${paypaySum.toLocaleString()}円 (${paypayCnt}件)`;
+      if (elTotalPaid) elTotalPaid.innerText = `${totalPaidSum.toLocaleString()}円 (${paidCnt}件)`;
+
       // 絞り込み
       const q = document.getElementById('search-input').value.trim().toLowerCase();
       const cat = document.getElementById('category-filter').value;
@@ -1251,10 +1294,11 @@
               : `<div class="ts-pill checkin-off"><span><strong>⏳ 未来場</strong></span><span class="ts-time">--:--:--</span></div>`;
 
             let rcHtml = '';
+            const payBadge = r.resolvedPayMethod ? ` / ${escapeHtml(r.resolvedPayMethod)}` : '';
             if (r.receipt) {
-              rcHtml = `<div class="ts-pill receipt-on"><span>💰 領収済 (receipt)</span><span class="ts-time">${escapeHtml(r.receipt.timeStr)}</span></div>`;
+              rcHtml = `<div class="ts-pill receipt-on"><span>💰 領収済${payBadge}</span><span class="ts-time">${escapeHtml(r.receipt.timeStr)}</span></div>`;
             } else if (r.isPrePaid) {
-              rcHtml = `<div class="ts-pill receipt-pre"><span>💳 事前支払済</span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus)}</span></div>`;
+              rcHtml = `<div class="ts-pill receipt-pre"><span>💳 事前支払済${payBadge}</span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus)}</span></div>`;
             } else {
               rcHtml = `<div class="ts-pill receipt-off"><span><strong>⚠️ 未領収</strong></span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus || '未')}</span></div>`;
             }
@@ -1288,10 +1332,11 @@
               ? `<span class="inline-pill ts-pill checkin-on">✅ ${escapeHtml(r.checkIn.timeStr)}</span>`
               : `<span class="inline-pill ts-pill checkin-off"><strong>⏳ 未来場</strong></span>`;
             let rcCell = '';
+            const payLabel = r.resolvedPayMethod ? ` (${escapeHtml(r.resolvedPayMethod)})` : '';
             if (r.receipt) {
-              rcCell = `<span class="inline-pill ts-pill receipt-on">💰 ${escapeHtml(r.receipt.timeStr)}</span>`;
+              rcCell = `<span class="inline-pill ts-pill receipt-on">💰 ${escapeHtml(r.receipt.timeStr)}${payLabel}</span>`;
             } else if (r.isPrePaid) {
-              rcCell = `<span class="inline-pill ts-pill receipt-pre">💳 ${escapeHtml(r.rosterPaymentStatus)}</span>`;
+              rcCell = `<span class="inline-pill ts-pill receipt-pre">💳 ${escapeHtml(r.rosterPaymentStatus)}${payLabel}</span>`;
             } else {
               rcCell = `<span class="inline-pill ts-pill receipt-off"><strong>⚠️ 未領収</strong></span>`;
             }

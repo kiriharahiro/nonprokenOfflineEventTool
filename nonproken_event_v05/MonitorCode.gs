@@ -109,6 +109,7 @@ function loadMonitorRoster_(ss) {
   const categoryCol = findCol(['参加区分', 'category', '区分'], 5);
   const feeCol = findCol(['参加費', '参加費（予定額）', 'feeAmount'], 6);
   const regStatusCol = findCol(['申込状況', '申込ステータス', 'registrationStatus'], 7);
+  const payMethodCol = findCol(['支払方法', 'paymentMethod'], 9);
   const paymentCol = findCol(['支払ステータス', 'paymentStatus'], 10);
   const orderCol = findCol(['登壇順', '登壇順序', 'orderOfAppearances'], 15);
   const presUrlCol = findCol(['スライドURL', '資料URL', '登壇資料URL', 'PresentationUrl'], 16);
@@ -160,6 +161,7 @@ function loadMonitorRoster_(ss) {
       category: getCell(row, categoryCol),
       feeAmount: getCell(row, feeCol),
       registrationStatus: regStatus,
+      paymentMethod: getCell(row, payMethodCol),
       rosterPaymentStatus: getCell(row, paymentCol),
       stageOrder: orderNum,
       stageOrderLabel: rawOrder,
@@ -185,8 +187,9 @@ function buildMonitorScanMap_(sheet) {
     return { map: {}, count: 0 };
   }
 
-  // A列(Timestamp), B列(Scanned Text) を一括取得
-  const values = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  // A列(Timestamp), B列(Scanned Text), および E列(PaymentMethod)があれば一括取得
+  const colCount = Math.min(5, sheet.getLastColumn());
+  const values = sheet.getRange(2, 1, lastRow - 1, colCount).getValues();
   const map = {};
   let count = 0;
 
@@ -196,6 +199,7 @@ function buildMonitorScanMap_(sheet) {
     if (!idText) continue;
 
     const tsInfo = formatMonitorTimestamp_(rawTime);
+    tsInfo.paymentMethod = colCount >= 5 ? String(values[i][4] || '').trim() : '';
     if (!map[idText]) {
       map[idText] = tsInfo;
       count++;

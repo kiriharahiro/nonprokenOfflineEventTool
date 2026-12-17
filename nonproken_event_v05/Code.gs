@@ -27,7 +27,8 @@ function doGet(e) {
       e.parameter.text || '',
       e.parameter.clientTimestamp || '',
       e.parameter.uuid || '',
-      e.parameter.scanMode || ''
+      e.parameter.scanMode || '',
+      e.parameter.paymentMethod || ''
     );
     return ContentService.createTextOutput(JSON.stringify(result))
       .setMimeType(ContentService.MimeType.JSON);
@@ -73,6 +74,7 @@ function getInitialData() {
 
     const scanModes = getScanModes_(ss);
     const qrPrefix = getQrPrefix_(ss);
+    const paymentConfig = getPaymentMethodConfig_(ss);
     const rosterResult = getRosterMap_(ss);
     const baseUrl = getScannerWebAppUrl_();
     const monitorUrl = baseUrl ? `${baseUrl}?view=monitor` : '';
@@ -92,6 +94,8 @@ function getInitialData() {
       todayCountsByMode: todayCountsByMode,
       scanModes: scanModes,
       qrPrefix: qrPrefix,
+      paymentMethodCaptureMode: paymentConfig.captureMode,
+      paymentMethods: paymentConfig.methods,
       rosterMap: rosterResult.map,
       rosterCount: rosterResult.count,
       scannedKeys: Array.from(scannedKeySet),
@@ -106,6 +110,8 @@ function getInitialData() {
       todayCountsByMode: {},
       scanModes: DEFAULT_SCAN_MODES,
       qrPrefix: '',
+      paymentMethodCaptureMode: 'receipt',
+      paymentMethods: ['現金', 'PayPay'],
       rosterMap: {},
       rosterCount: 0,
       scannedKeys: [],
@@ -133,9 +139,10 @@ function getScannerWebAppUrl_() {
  * @param {string} [clientTimestamp] クライアント側の読取日時（ISO文字列）
  * @param {string} [uuid] クライアント側で発行した送信識別ID
  * @param {string} [scanMode] 選択中の ScanMode（出力先シート名として使用）
+ * @param {string} [paymentMethod] 選択された支払方法（現金 / PayPay 等）
  * @returns {Object} 処理結果
  */
-function onScan(text, clientTimestamp, uuid, scanMode) {
+function onScan(text, clientTimestamp, uuid, scanMode, paymentMethod) {
   const lock = LockService.getScriptLock();
   try {
     // 最大20秒間ロック取得を待機し、複数端末の同時書き込み競合を防止
@@ -151,6 +158,7 @@ function onScan(text, clientTimestamp, uuid, scanMode) {
 
     const cleanText = String(text || '').trim();
     const cleanMode = String(scanMode || DEFAULT_SCAN_MODES[0]).trim();
+    const cleanPaymentMethod = String(paymentMethod || '').trim();
     if (!cleanText) {
       throw new Error('読み取りデータが空です。');
     }
@@ -228,6 +236,17 @@ function onScan(text, clientTimestamp, uuid, scanMode) {
     // A〜C列の最終データ行のすぐ次の行へ詰めて書き込む（D列のARRAYFORMULAの影響を回避）
     const nextRow = lastDataRow + 1;
     sheet.getRange(nextRow, 1, 1, 3).setValues([[recordDate, cleanText, cleanMode]]);
+
+    // 支払方法が渡された場合は、D列(ARRAYFORMULA)を避けてE列へ記録し、participantsのJ列も更新
+    if (cleanPaymentMethod) {
+      const headerE1 = String(sheet.getRange(1, 5).getValue() || '').trim();
+      if (!headerE1) {
+        sheet.getRange(1, 5).setValue('PaymentMethod');
+      }
+      sheet.getRange(nextRow, 5).setValue(cleanPaymentMethod);
+      updateParticipantPaymentMethod_(ss, cleanText, cleanPaymentMethod);
+    }
+
     const recordDay = new Date(recordDate).setHours(0, 0, 0, 0);
     if (recordDay === todayStart) {
       todayCount++;
@@ -238,6 +257,7 @@ function onScan(text, clientTimestamp, uuid, scanMode) {
       duplicate: false,
       uuid: uuid || null,
       scanMode: cleanMode,
+      paymentMethod: cleanPaymentMethod,
       sheetName: sheet.getName(),
       duplicateKey: targetKey,
       totalToday: todayCount,
@@ -480,6 +500,8 @@ function getRosterMap_(ss) {
   const slackNameCol = findCol(['Slack表示名', 'slackName', 'ニックネーム', 'nickname'], -1);
   const nameCol = findCol(['申込氏名', '氏名（またはハンドル名）', '氏名(またはハンドル名)', '氏名', '名前', 'name'], 1);
   const categoryCol = findCol(['参加区分', 'category', '区分'], -1);
+  const feeCol = findCol(['参加費', '参加費（予定額）', '参加費(予定額)', 'feeAmount'], -1);
+  const paymentMethodCol = findCol(['支払方法', 'paymentMethod'], -1);
   const paymentStatusCol = findCol(['支払ステータス', 'paymentStatus'], -1);
   const legacyOption1Col = findCol(['オプション1', 'オプション１', 'option1'], -1);
 
@@ -503,12 +525,15 @@ function getRosterMap_(ss) {
     const nameVal = getCellStr(row, nameCol);
     const displayNickname = slackNameVal || nameVal;
 
-    // 3行目：参加区分＋支払ステータス（旧「オプション1」列にもフォールバック対応）
+    // 3行目：参加区分＋参加費＋支払方法＋支払ステータス
     const categoryVal = getCellStr(row, categoryCol);
+    const feeVal = getCellStr(row, feeCol);
+    const payMethodVal = getCellStr(row, paymentMethodCol);
     const paymentStatusVal = getCellStr(row, paymentStatusCol);
     let displayOption1 = '';
-    if (categoryVal || paymentStatusVal) {
-      displayOption1 = [categoryVal, paymentStatusVal].filter(Boolean).join(' / ');
+    if (categoryVal || feeVal || payMethodVal || paymentStatusVal) {
+      const feeLabel = feeVal ? (String(feeVal).indexOf('円') !== -1 ? feeVal : `${feeVal}円`) : '';
+      displayOption1 = [categoryVal, feeLabel, payMethodVal, paymentStatusVal].filter(Boolean).join(' / ');
     } else if (legacyOption1Col !== -1) {
       displayOption1 = getCellStr(row, legacyOption1Col);
     }
@@ -741,5 +766,92 @@ function lookupParticipantId(rawQuery) {
       success: false,
       message: '照会中にエラーが発生しました。受付スタッフにお声がけください。'
     };
+  }
+}
+
+/**
+ * settings シートから支払方法の取得モード（paymentMethodCaptureMode）と選択肢（paymentMethod）を取得する
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @returns {{ captureMode: string, methods: string[] }}
+ */
+function getPaymentMethodConfig_(ss) {
+  const defaultConfig = { captureMode: 'receipt', methods: ['現金', 'PayPay'] };
+  const sheet = findFirstSheet_(ss, SETTINGS_SHEET_NAMES);
+  if (!sheet || sheet.getLastRow() <= 1 || sheet.getLastColumn() === 0) {
+    return defaultConfig;
+  }
+
+  const values = sheet.getRange(1, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
+  let fieldNameCol = 1;
+  for (let c = 0; c < values[0].length; c++) {
+    const h = String(values[0][c] || '').trim().toLowerCase();
+    if (h === 'fieldname' || h === 'field_name') {
+      fieldNameCol = c;
+      break;
+    }
+  }
+
+  let captureMode = 'receipt';
+  const methods = [];
+
+  for (let r = 1; r < values.length; r++) {
+    const key = String(values[r][fieldNameCol] || '').trim().toLowerCase();
+    if (key === 'paymentmethodcapturemode' || key === 'payment_method_capture_mode') {
+      const raw = String(values[r][fieldNameCol + 1] || '').trim();
+      const low = raw.toLowerCase();
+      if (low === 'しない' || low === 'なし' || low === 'none' || low === 'off' || low === 'false') {
+        captureMode = 'none';
+      } else if (raw) {
+        captureMode = raw;
+      }
+    } else if (key === 'paymentmethod' || key === 'payment_method') {
+      for (let c = fieldNameCol + 1; c < values[r].length; c++) {
+        const val = String(values[r][c] || '').trim();
+        if (val) methods.push(val);
+      }
+    }
+  }
+
+  return {
+    captureMode: captureMode,
+    methods: methods.length > 0 ? methods : defaultConfig.methods
+  };
+}
+
+/**
+ * participants シートの該当参加者の J列（支払方法）を更新する
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @param {string} participantId
+ * @param {string} paymentMethod
+ */
+function updateParticipantPaymentMethod_(ss, participantId, paymentMethod) {
+  try {
+    const sheet = findFirstSheet_(ss, ROSTER_SHEET_NAMES);
+    if (!sheet || sheet.getLastRow() <= 1) return;
+
+    const lastRow = sheet.getLastRow();
+    const lastCol = sheet.getLastColumn();
+    const values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+    const headers = values[0].map(h => String(h || '').trim().toLowerCase());
+
+    const findCol = (candidates, fallback) => {
+      for (let i = 0; i < headers.length; i++) {
+        if (candidates.some(c => headers[i] === c.toLowerCase())) return i;
+      }
+      return fallback;
+    };
+
+    const idCol = findCol(['参加id（qr値）', '参加id(qr値)', '参加id', 'participantid'], 0);
+    const payCol = findCol(['支払方法', 'paymentmethod'], 9);
+    const targetId = String(participantId || '').trim();
+
+    for (let r = 1; r < values.length; r++) {
+      if (String(values[r][idCol] || '').trim() === targetId) {
+        sheet.getRange(r + 1, payCol + 1).setValue(paymentMethod);
+        break;
+      }
+    }
+  } catch (error) {
+    console.warn(`updateParticipantPaymentMethod_ warning: ${error.message || error}`);
   }
 }

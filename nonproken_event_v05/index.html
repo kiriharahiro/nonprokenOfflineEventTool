@@ -510,6 +510,8 @@
     let currentScanMode = '';
     let qrPrefix = '';
     let scannerWebAppUrl = '';
+    let paymentMethodCaptureMode = 'receipt';
+    let paymentMethods = ['現金', 'PayPay'];
     let todayCountsByMode = {};
     let rosterMap = {};
     let scannedKeysSet = new Set();
@@ -705,6 +707,10 @@
             populateScanModeSelect(res.scanModes);
             qrPrefix = String(res.qrPrefix || '').trim();
             scannerWebAppUrl = String(res.webAppUrl || '').trim();
+            paymentMethodCaptureMode = String(res.paymentMethodCaptureMode || 'receipt').trim();
+            paymentMethods = Array.isArray(res.paymentMethods) && res.paymentMethods.length > 0
+              ? res.paymentMethods
+              : ['現金', 'PayPay'];
             rosterMap = res.rosterMap || {};
 
             const metaEl = document.getElementById('roster-meta');
@@ -738,7 +744,7 @@
     window.addEventListener('message', (event) => {
       if (!event.data) return;
       if (event.data.type === 'QR_SCANNED') {
-        enqueueScan(event.data.text, event.data.timestamp, event.data.scanMode);
+        enqueueScan(event.data.text, event.data.timestamp, event.data.scanMode, event.data.paymentMethod);
       } else if (event.data.type === 'QR_DUPLICATE') {
         setStatus(`重複スキップ [${event.data.scanMode}]: ${event.data.text}`);
       } else if (event.data.type === 'SCAN_SAVED_SYNC') {
@@ -799,7 +805,7 @@
       }
     }
 
-    function enqueueScan(text, clientTimestamp, modeFromChild) {
+    function enqueueScan(text, clientTimestamp, modeFromChild, paymentMethodFromChild) {
       const cleanText = String(text || '').trim();
       const mode = String(modeFromChild || currentScanMode || '').trim();
       if (!cleanText) return;
@@ -821,6 +827,7 @@
         uuid: uuid,
         text: cleanText,
         scanMode: mode,
+        paymentMethod: paymentMethodFromChild || '',
         clientTimestamp: timestamp
       });
       saveQueue(queue);
@@ -919,7 +926,7 @@
           setStatus(`通信エラー・自動再送待機中: ${err.message}`);
           console.warn('GAS connection error (queued for retry):', err);
         })
-        .onScan(item.text, item.clientTimestamp, item.uuid, item.scanMode);
+        .onScan(item.text, item.clientTimestamp, item.uuid, item.scanMode, item.paymentMethod || '');
     }
 
     function setStatus(msg) {
@@ -961,6 +968,8 @@
       const initialModeJson = safeJsonForScript(initialMode);
       const initialPrefixJson = safeJsonForScript(qrPrefix || '');
       const initialWebAppUrlJson = safeJsonForScript(scannerWebAppUrl || '');
+      const initialCaptureModeJson = safeJsonForScript(paymentMethodCaptureMode || 'receipt');
+      const initialPaymentMethodsJson = safeJsonForScript(paymentMethods || ['現金', 'PayPay']);
 
       const scannerHtml = `
         <!DOCTYPE html>
@@ -1038,6 +1047,49 @@
             body.theme-receipt .win-manual-btn,
             body.theme-receipt #reader button {
               background: linear-gradient(135deg, #10b981, #047857) !important;
+            }
+            #win-payment-bar {
+              display: none;
+              align-items: center;
+              justify-content: center;
+              gap: 8px;
+              margin-bottom: 6px;
+              flex-wrap: wrap;
+            }
+            .win-pay-label {
+              font-size: 0.78rem;
+              font-weight: 800;
+              color: #e2e8f0;
+              white-space: nowrap;
+            }
+            .win-pay-btn {
+              border: 2px solid rgba(255,255,255,0.28);
+              background: rgba(15, 23, 42, 0.72);
+              color: #cbd5e1;
+              padding: 7px 14px;
+              border-radius: 9999px;
+              font-size: 0.88rem;
+              font-weight: 800;
+              cursor: pointer;
+              transition: all 0.15s ease;
+            }
+            .win-pay-btn.active-cash {
+              background: #f59e0b;
+              border-color: #fef08a;
+              color: #0f172a;
+              box-shadow: 0 2px 8px rgba(245, 158, 11, 0.45);
+            }
+            .win-pay-btn.active-paypay {
+              background: #ef4444;
+              border-color: #fecaca;
+              color: #ffffff;
+              box-shadow: 0 2px 8px rgba(239, 68, 68, 0.45);
+            }
+            .win-pay-btn.active-other {
+              background: #38bdf8;
+              border-color: #bae6fd;
+              color: #0f172a;
+              box-shadow: 0 2px 8px rgba(56, 189, 248, 0.45);
             }
             #toolbar {
               flex-shrink: 0;
@@ -1156,6 +1208,74 @@
             }
             #scan-overlay.state-duplicate {
               background: rgba(220, 38, 38, 0.96);
+            }
+            #scan-overlay.state-pay-select {
+              background: rgba(15, 23, 42, 0.96);
+              gap: 10px;
+              padding: 16px 14px;
+            }
+            #scan-overlay.state-pay-select .overlay-line-1 {
+              font-size: clamp(1.2rem, 4.5vw, 1.8rem);
+            }
+            #scan-overlay.state-pay-select .overlay-line-2 {
+              font-size: clamp(1.8rem, 7vw, 2.8rem);
+            }
+            #scan-overlay.state-pay-select .overlay-line-3 {
+              font-size: clamp(1.1rem, 4.5vw, 1.6rem);
+            }
+            #overlay-payment-actions {
+              display: none;
+              flex-direction: column;
+              align-items: center;
+              gap: 10px;
+              width: 100%;
+              max-width: 380px;
+              margin-top: 6px;
+            }
+            .overlay-pay-row {
+              display: flex;
+              gap: 12px;
+              width: 100%;
+              justify-content: center;
+            }
+            .overlay-pay-btn {
+              flex: 1;
+              min-height: 60px;
+              border: 2px solid rgba(255,255,255,0.45);
+              border-radius: 14px;
+              font-size: 1.15rem;
+              font-weight: 900;
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 6px;
+              box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+            }
+            .overlay-pay-btn.btn-cash {
+              background: linear-gradient(135deg, #f59e0b, #d97706);
+              color: #0f172a;
+              border-color: #fde68a;
+            }
+            .overlay-pay-btn.btn-paypay {
+              background: linear-gradient(135deg, #ef4444, #dc2626);
+              color: #ffffff;
+              border-color: #fecaca;
+            }
+            .overlay-pay-btn.btn-other {
+              background: linear-gradient(135deg, #0ea5e9, #0284c7);
+              color: #ffffff;
+              border-color: #bae6fd;
+            }
+            .overlay-pay-cancel {
+              background: rgba(148, 163, 184, 0.25);
+              color: #e2e8f0;
+              border: 1px solid rgba(148, 163, 184, 0.5);
+              border-radius: 9999px;
+              padding: 7px 20px;
+              font-size: 0.85rem;
+              font-weight: 700;
+              cursor: pointer;
             }
             .overlay-header {
               font-size: clamp(1rem, 3.8vw, 1.4rem);
@@ -1395,8 +1515,12 @@
                 <div id="overlay-line-2" class="overlay-line overlay-line-2"></div>
                 <div id="overlay-line-3" class="overlay-line overlay-line-3"></div>
               </div>
-              <div class="overlay-progress-wrap">
+              <div class="overlay-progress-wrap" id="overlay-progress-wrap">
                 <div id="overlay-progress-bar" class="overlay-progress-bar"></div>
+              </div>
+              <div id="overlay-payment-actions">
+                <div id="overlay-pay-buttons" class="overlay-pay-row"></div>
+                <button type="button" class="overlay-pay-cancel" onclick="cancelPaymentOverlay()">✖ キャンセル（登録しない）</button>
               </div>
             </div>
           </div>
@@ -1408,6 +1532,21 @@
             let mirrorOn = ${initialMirror};
             let soundOn = ${initialSound};
             let activeScanMode = ${initialModeJson};
+            const captureModeConfig = ${initialCaptureModeJson};
+            const paymentMethodOptions = ${initialPaymentMethodsJson};
+            const isPaymentMenuEnabled = (
+              captureModeConfig &&
+              captureModeConfig !== 'none' &&
+              captureModeConfig.toLowerCase() === String(activeScanMode || '').toLowerCase()
+            );
+            let pendingPaymentScan = null;
+
+            if (isPaymentMenuEnabled) {
+              const hintEl = document.getElementById('info-hint');
+              if (hintEl) {
+                hintEl.innerText = '💳 QR読取後に［現金 / PayPay］をタップして確定（手入力も可）';
+              }
+            }
             let activeQrPrefix = ${initialPrefixJson};
             const childWebAppUrl = ${initialWebAppUrlJson};
             const CHILD_QUEUE_KEY = 'premium_qr_scanner_v03_queue';
@@ -1629,14 +1768,18 @@
               const l1El = document.getElementById('overlay-line-1');
               const l2El = document.getElementById('overlay-line-2');
               const l3El = document.getElementById('overlay-line-3');
+              const barWrapEl = document.getElementById('overlay-progress-wrap');
               const barEl = document.getElementById('overlay-progress-bar');
+              const payActionsEl = document.getElementById('overlay-payment-actions');
 
               if (!overlayEl) return;
 
-              overlayEl.classList.remove('state-unregistered', 'state-duplicate');
+              overlayEl.classList.remove('state-unregistered', 'state-duplicate', 'state-pay-select');
               if (stateClass) {
                 overlayEl.classList.add(stateClass);
               }
+              if (payActionsEl) payActionsEl.style.display = 'none';
+              if (barWrapEl) barWrapEl.style.display = 'block';
 
               headerEl.innerText = headerText;
               l1El.innerText = line1 || '';
@@ -1658,6 +1801,107 @@
                 overlayEl.classList.remove('visible');
                 isLockedForDisplay = false;
               }, durationMs);
+            }
+
+            // 支払方法のタップ待ちオーバーレイ（連続スキャン停止・確定待ち）
+            function showPaymentSelectOverlay(scanData) {
+              const overlayEl = document.getElementById('scan-overlay');
+              const headerEl = document.getElementById('overlay-header');
+              const l1El = document.getElementById('overlay-line-1');
+              const l2El = document.getElementById('overlay-line-2');
+              const l3El = document.getElementById('overlay-line-3');
+              const barWrapEl = document.getElementById('overlay-progress-wrap');
+              const payActionsEl = document.getElementById('overlay-payment-actions');
+              const payBtnsEl = document.getElementById('overlay-pay-buttons');
+
+              if (!overlayEl || !payActionsEl || !payBtnsEl) return;
+              clearTimeout(overlayTimer);
+
+              pendingPaymentScan = scanData;
+              overlayEl.classList.remove('state-unregistered', 'state-duplicate');
+              overlayEl.classList.add('state-pay-select');
+              if (barWrapEl) barWrapEl.style.display = 'none';
+              payActionsEl.style.display = 'flex';
+
+              headerEl.innerText = scanData.roster
+                ? '💳 支払方法を選択して確定'
+                : '⚠️ 名簿未登録：支払方法を選択';
+              l1El.innerText = scanData.line1 || '';
+              l2El.innerText = scanData.line2 || '';
+              l3El.innerText = scanData.line3 || '';
+
+              payBtnsEl.innerHTML = paymentMethodOptions.map((method) => {
+                let cls = 'btn-other';
+                let icon = '💳 ';
+                if (method.indexOf('現金') !== -1) {
+                  cls = 'btn-cash';
+                  icon = '💴 ';
+                } else if (method.toLowerCase().indexOf('paypay') !== -1) {
+                  cls = 'btn-paypay';
+                  icon = '📱 ';
+                }
+                const safeLabel = String(method).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                return '<button type="button" class="overlay-pay-btn ' + cls + '" onclick="confirmPaymentAndSend(this.dataset.method)" data-method="' + safeLabel + '">' + icon + safeLabel + '</button>';
+              }).join('');
+
+              overlayEl.classList.add('visible');
+              isLockedForDisplay = true;
+            }
+
+            function confirmPaymentAndSend(method) {
+              if (!pendingPaymentScan) return;
+              const d = pendingPaymentScan;
+              pendingPaymentScan = null;
+
+              scannedKeysSet.add(d.dupKey);
+              lastDupText = d.text;
+              clearTimeout(dupCooldownTimer);
+              dupCooldownTimer = setTimeout(() => { lastDupText = ''; }, 3000);
+
+              if (childWebAppUrl) {
+                enqueueChildScan(d.text, d.scannedAt, activeScanMode, method);
+              } else if (window.opener) {
+                window.opener.postMessage({
+                  type: 'QR_SCANNED',
+                  text: d.text,
+                  scanMode: activeScanMode,
+                  paymentMethod: method,
+                  timestamp: d.scannedAt
+                }, '*');
+              }
+
+              showThreeLineOverlay(
+                '✅ 領収確定 [' + activeScanMode + ' / ' + method + ']',
+                d.line1,
+                d.line2,
+                d.line3,
+                d.roster ? '' : 'state-unregistered',
+                1600
+              );
+
+              const st = document.getElementById('status');
+              if (st) {
+                st.className = 'status-msg';
+                st.innerText = '✅ 領収確定 (' + method + '): ' + d.line2 + ' (' + d.line1 + ')';
+                clearTimeout(statusTimer);
+                statusTimer = setTimeout(() => { st.innerText = ''; }, 3000);
+              }
+            }
+
+            function cancelPaymentOverlay() {
+              pendingPaymentScan = null;
+              const overlayEl = document.getElementById('scan-overlay');
+              if (overlayEl) {
+                overlayEl.classList.remove('visible', 'state-pay-select');
+              }
+              isLockedForDisplay = false;
+              const st = document.getElementById('status');
+              if (st) {
+                st.className = 'status-msg warn';
+                st.innerText = 'キャンセルしました（未登録）';
+                clearTimeout(statusTimer);
+                statusTimer = setTimeout(() => { st.innerText = ''; }, 2000);
+              }
             }
 
             // =================================================================
@@ -1799,11 +2043,6 @@
                 return;
               }
 
-              // 新規データとして既読セットに登録（表示終了直後の誤重複アラートを1.5秒抑止）
-              scannedKeysSet.add(dupKey);
-              lastDupText = text;
-              clearTimeout(dupCooldownTimer);
-              dupCooldownTimer = setTimeout(() => { lastDupText = ''; }, DISPLAY_DURATION_MS + 1500);
               const scannedAt = new Date().toISOString();
 
               playSuccessBeep();
@@ -1811,7 +2050,29 @@
                 try { navigator.vibrate(100); } catch (e) {}
               }
 
-              // 名簿データ（QRコード内容 / ニックネーム / オプション1）を3秒間大きく3行表示
+              // 支払方法取得モード（例: receipt）の場合は、現金 / PayPay タップ確定まで待機し連続スキャンしない
+              if (isPaymentMenuEnabled && paymentMethodOptions.length > 0) {
+                showPaymentSelectOverlay({
+                  text: text,
+                  dupKey: dupKey,
+                  roster: roster,
+                  line1: line1,
+                  line2: line2,
+                  line3: line3,
+                  scannedAt: scannedAt
+                });
+                const st = document.getElementById('status');
+                st.className = 'status-msg';
+                st.innerText = '💳 支払方法を選択してください: ' + line2;
+                return;
+              }
+
+              // 通常モード（連続スキャン）：即座に既読登録＆送信
+              scannedKeysSet.add(dupKey);
+              lastDupText = text;
+              clearTimeout(dupCooldownTimer);
+              dupCooldownTimer = setTimeout(() => { lastDupText = ''; }, DISPLAY_DURATION_MS + 1500);
+
               showThreeLineOverlay(
                 roster ? ('✅ 読取完了 [' + activeScanMode + ']') : ('⚠️ 名簿未登録 [' + activeScanMode + ']'),
                 line1,
@@ -1822,12 +2083,13 @@
               );
 
               if (childWebAppUrl) {
-                enqueueChildScan(text, scannedAt, activeScanMode);
+                enqueueChildScan(text, scannedAt, activeScanMode, '');
               } else if (window.opener) {
                 window.opener.postMessage({
                   type: 'QR_SCANNED',
                   text: text,
                   scanMode: activeScanMode,
+                  paymentMethod: '',
                   timestamp: scannedAt
                 }, '*');
               } else {
@@ -1894,10 +2156,10 @@
               }
             }
 
-            function enqueueChildScan(text, ts, mode) {
+            function enqueueChildScan(text, ts, mode, paymentMethod) {
               const uuid = 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
               const q = getChildQueue();
-              q.push({ uuid: uuid, text: text, scanMode: mode, clientTimestamp: ts });
+              q.push({ uuid: uuid, text: text, scanMode: mode, paymentMethod: paymentMethod || '', clientTimestamp: ts });
               saveChildQueue(q);
               flushChildQueue();
             }
@@ -1925,7 +2187,8 @@
                   text: item.text,
                   clientTimestamp: item.clientTimestamp || '',
                   uuid: item.uuid || '',
-                  scanMode: item.scanMode || ''
+                  scanMode: item.scanMode || '',
+                  paymentMethod: item.paymentMethod || ''
                 });
                 const resp = await fetch(childWebAppUrl + '?' + params.toString(), {
                   method: 'GET',
