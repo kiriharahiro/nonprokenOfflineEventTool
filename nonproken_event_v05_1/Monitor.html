@@ -1,0 +1,2349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>リアルタイムコンソール＆登壇進行 v05 v01</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #f4f7fc;
+      --bg-card: #ffffff;
+      --text-primary: #1e293b;
+      --text-secondary: #64748b;
+
+      --color-checkin: #2563eb;
+      --color-checkin-bg: #eff6ff;
+      --color-checkin-border: #60a5fa;
+
+      --color-receipt: #059669;
+      --color-receipt-bg: #ecfdf5;
+      --color-receipt-border: #34d399;
+
+      --color-pending: #d97706;
+      --color-pending-bg: #fffbeb;
+      --color-pending-border: #fbbf24;
+
+      --color-unpaid: #e11d48;
+      --color-unpaid-bg: #fff1f2;
+      --color-unpaid-border: #fb7185;
+
+      --shadow-sm: 0 2px 4px rgba(148, 163, 184, 0.08);
+      --shadow-md: 0 10px 18px -4px rgba(15, 23, 42, 0.12);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Outfit', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.5;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ヘッダー（CheckIn CheckOut モニター準拠） */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      padding: 18px 22px;
+      border-radius: var(--radius);
+      color: #ffffff;
+      box-shadow: var(--shadow-md);
+    }
+
+    .header-title h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .header-title p {
+      font-size: 0.82rem;
+      opacity: 0.88;
+      margin-top: 3px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-badge {
+      background-color: rgba(255, 255, 255, 0.18);
+      padding: 6px 12px;
+      border-radius: 9999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      backdrop-filter: blur(4px);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #34d399;
+      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+      animation: pulse 1.8s infinite;
+    }
+
+    .pulse-dot.paused {
+      background-color: #fbbf24;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+
+    .hdr-btn {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-family: inherit;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .hdr-btn:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    /* サマリーカード（クリックで絞り込み可能） */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 1024px) {
+      .summary-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 600px) {
+      .summary-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .summary-card {
+      background: var(--bg-card);
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: var(--shadow-sm);
+      text-align: left;
+    }
+
+    .summary-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .summary-card.active {
+      border-color: #1e3a8a;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+    }
+
+    .summary-card.card-checkin { border-left: 5px solid var(--color-checkin); }
+    .summary-card.card-unattended { border-left: 5px solid var(--color-pending); }
+    .summary-card.card-receipt { border-left: 5px solid var(--color-receipt); }
+    .summary-card.card-unpaid { border-left: 5px solid var(--color-unpaid); }
+    .summary-card.card-alert { border-left: 5px solid #dc2626; background: #fffafa; }
+
+    .summary-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .summary-value {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+
+    .summary-card.card-checkin .summary-value { color: var(--color-checkin); }
+    .summary-card.card-unattended .summary-value { color: var(--color-pending); }
+    .summary-card.card-receipt .summary-value { color: var(--color-receipt); }
+    .summary-card.card-unpaid .summary-value { color: var(--color-unpaid); }
+    .summary-card.card-alert .summary-value { color: #dc2626; }
+
+    /* コントロールバー */
+    .controls-panel {
+      background: var(--bg-card);
+      border: 1px solid #e2e8f0;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .controls-left {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 190px;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--color-checkin);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .filter-select {
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: inherit;
+      background: #ffffff;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .view-switch {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+
+    .view-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .view-btn.active {
+      background: #ffffff;
+      color: var(--color-checkin);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* カードグリッド */
+    .members-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .member-card {
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .member-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    /* 状態別のカード枠・背景色 */
+    .member-card.state-both {
+      background: #f0fdf4;
+      border-color: #10b981;
+    }
+
+    .member-card.state-checkin-only {
+      background: #eff6ff;
+      border-color: #3b82f6;
+    }
+
+    .member-card.state-receipt-only {
+      background: #ecfdf5;
+      border-color: #34d399;
+    }
+
+    .member-card.state-waiting {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .id-badge {
+      font-family: 'Outfit', monospace;
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .cat-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      color: #475569;
+    }
+
+    .member-name {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .member-subname {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .status-badges {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .ts-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 9px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .ts-pill.checkin-on {
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-weight: 600;
+    }
+
+    .ts-pill.checkin-off {
+      background: #fef08a;
+      color: #1e293b;
+      border: 2px dashed #a16207;
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+    }
+
+    .ts-pill.receipt-on {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      font-weight: 600;
+    }
+
+    .ts-pill.receipt-pre {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #7dd3fc;
+      font-weight: 600;
+    }
+
+    .ts-pill.receipt-off {
+      background: #dc2626;
+      color: #ffffff;
+      border: 2px solid #7f1d1d;
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      box-shadow: 0 2px 4px rgba(220, 38, 38, 0.28);
+    }
+
+    .ts-pill.checkin-off .ts-time {
+      color: #475569;
+      font-weight: 900;
+    }
+
+    .ts-pill.receipt-off .ts-time {
+      color: #ffffff;
+      font-weight: 900;
+    }
+
+    .ts-time {
+      font-family: 'Outfit', monospace;
+      font-weight: 800;
+    }
+
+    /* テーブル表示 */
+    .table-wrap {
+      background: #ffffff;
+      border-radius: var(--radius);
+      border: 1px solid #e2e8f0;
+      box-shadow: var(--shadow-sm);
+      overflow-x: auto;
+      display: none;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid #f1f5f9;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: var(--text-secondary);
+      position: sticky;
+      top: 0;
+    }
+
+    tr:hover td {
+      background: #f8fafc;
+    }
+
+    .inline-pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .extra-section {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: none;
+    }
+
+    .extra-section h3 {
+      font-size: 0.9rem;
+      color: #9a3412;
+      margin-bottom: 8px;
+    }
+
+    .empty-msg {
+      background: #ffffff;
+      border-radius: var(--radius);
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-weight: 600;
+      border: 1px dashed #cbd5e1;
+    }
+
+    /* v05 タブ・登壇順・ランチャー・管理者モード */
+    .mode-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .mode-tab-btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #475569;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mode-tab-btn.active {
+      background: #1e293b;
+      color: #ffffff;
+      border-color: #1e293b;
+    }
+    .stage-panel { display: none; }
+    .stage-panel.is-visible { display: block; }
+    .admin-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .btn-next-presenter {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-next-presenter:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .stage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stage-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 16px;
+      transition: all 0.2s ease;
+      flex-wrap: wrap;
+    }
+    .stage-item.is-done {
+      opacity: 0.45;
+      background: #f8fafc;
+      border-color: #e2e8f0;
+    }
+    .stage-item.is-current {
+      border: 2px solid #2563eb;
+      background: #eff6ff;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14);
+    }
+    .stage-item.is-next {
+      border: 1.5px solid #10b981;
+      background: #ecfdf5;
+    }
+    .stage-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .stage-order-num {
+      min-width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #e2e8f0;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+    .stage-item.is-current .stage-order-num {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .stage-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #cbd5e1;
+      flex-shrink: 0;
+      background: #e2e8f0;
+    }
+    .stage-avatar-fallback {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+    }
+    .stage-name {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .stage-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+    .stage-badge-cur { background: #2563eb; color: #fff; }
+    .stage-badge-next { background: #059669; color: #fff; }
+    .stage-badge-done { background: #cbd5e1; color: #475569; }
+    .stage-info {
+      width: 240px;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+    .stage-checkin-col {
+      width: 108px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    .stage-checkin-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .stage-checkin-pill.is-in {
+      background: #dbeafe;
+      color: #1e40af;
+      border: 1px solid #93c5fd;
+    }
+    .stage-checkin-pill.is-out {
+      background: #fef08a;
+      color: #1e293b;
+      border: 1.5px dashed #a16207;
+    }
+    @media (max-width: 640px) {
+      .stage-info {
+        width: auto;
+        flex: 1;
+      }
+      .stage-checkin-col {
+        width: auto;
+      }
+    }
+    .stage-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .btn-slide-open {
+      background: #0f172a;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .btn-slide-download {
+      background: #1d4ed8;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .btn-slide-disabled {
+      background: #e2e8f0;
+      color: #94a3b8;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .admin-chk-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .admin-chk-label input { width: 16px; height: 16px; cursor: pointer; }
+
+    /* 登壇順決定ツール（嵐の抽選ステージ） */
+    .btn-open-lottery {
+      background: linear-gradient(135deg, #7c3aed, #db2777);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+      transition: transform 0.15s ease;
+    }
+    .btn-open-lottery:hover { transform: translateY(-1px); }
+
+    #lottery-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #090d16 100%);
+      color: #f8fafc;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #lottery-modal.is-open { display: flex; }
+
+    .lottery-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid rgba(255,255,255,0.14);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .lottery-header h2 {
+      font-size: 1.2rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+    }
+    .lottery-hdr-btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .lot-btn {
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.1);
+      color: #ffffff;
+      border-radius: 9px;
+      padding: 7px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lot-btn:hover { background: rgba(255,255,255,0.2); }
+    .lot-btn.is-sound-on { background: rgba(16, 185, 129, 0.25); border-color: #34d399; color: #a7f3d0; }
+
+    .lottery-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 290px 1fr 310px;
+      gap: 14px;
+      padding: 14px 18px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    @media (max-width: 1024px) {
+      .lottery-body {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+      }
+    }
+
+    .lot-panel {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .lot-panel-hdr {
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      font-size: 0.86rem;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lot-filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .lot-mini-btn {
+      background: rgba(255,255,255,0.12);
+      color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lot-mini-btn:hover { background: rgba(255,255,255,0.22); }
+    .lot-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lot-member-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .lot-member-row.is-excluded { opacity: 0.45; }
+    .lot-avatar-sm {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: #334155;
+    }
+    .lot-fixed-tag {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #fbbf24;
+      color: #0f172a;
+      margin-left: auto;
+      white-space: nowrap;
+    }
+
+    /* 中央ステージ（嵐アリーナ） */
+    .lot-center {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    .lot-arena {
+      position: relative;
+      flex: 1;
+      min-height: 320px;
+      background: radial-gradient(circle at center, rgba(79, 70, 229, 0.25) 0%, rgba(15, 23, 42, 0.9) 75%);
+      border: 2px solid rgba(139, 92, 246, 0.45);
+      border-radius: 20px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 0 60px rgba(124, 58, 237, 0.25);
+    }
+    .lot-arena.is-storm {
+      border-color: #f43f5e;
+      box-shadow: inset 0 0 90px rgba(244, 63, 94, 0.38), 0 0 32px rgba(244, 63, 94, 0.28);
+    }
+    .storm-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .storm-flyer {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transform: translate(-50%, -50%);
+      will-change: transform, opacity;
+    }
+    .storm-flyer img,
+    .storm-flyer-fallback {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid rgba(255,255,255,0.85);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+      background: #334155;
+    }
+    .storm-flyer-fallback {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 1.3rem;
+      color: #ffffff;
+    }
+    .storm-flyer-name {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #ffffff;
+      background: rgba(15, 23, 42, 0.78);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      max-width: 110px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lot-spotlight {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      pointer-events: none;
+    }
+    .lot-spot-badge {
+      font-size: 1.15rem;
+      font-weight: 900;
+      padding: 6px 20px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      color: #ffffff;
+      margin-bottom: 14px;
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.5);
+    }
+    .lot-spot-avatar {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 5px solid #fde047;
+      box-shadow: 0 0 40px rgba(250, 204, 21, 0.65);
+      background: #1e293b;
+      margin-bottom: 12px;
+      animation: spotPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .lot-spot-fallback {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      border: 5px solid #fde047;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #ffffff;
+      font-size: 3.2rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      box-shadow: 0 0 40px rgba(250, 204, 21, 0.65);
+      animation: spotPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .lot-spot-name {
+      font-size: 2rem;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 4px 18px rgba(0,0,0,0.75);
+    }
+    .lot-spot-sub {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-top: 6px;
+    }
+    @keyframes spotPop {
+      0% { transform: scale(0.35) rotate(-18deg); opacity: 0; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    .lot-controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 16px;
+      padding: 12px 16px;
+    }
+    .btn-storm-start {
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 28px;
+      font-size: 1.08rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
+    }
+    .btn-storm-start:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-storm-save {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    }
+    .btn-storm-save:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* 右サイド：確定順スロット */
+    .lot-slot-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.82rem;
+      transition: all 0.25s ease;
+    }
+    .lot-slot-row.is-just-locked {
+      background: rgba(250, 204, 21, 0.25);
+      border-color: #fde047;
+      transform: scale(1.02);
+    }
+    .lot-slot-row.is-fixed {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(251, 191, 36, 0.5);
+    }
+    .lot-slot-num {
+      min-width: 28px;
+      height: 26px;
+      border-radius: 7px;
+      background: rgba(255,255,255,0.14);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 0.8rem;
+    }
+    .lot-slot-row.is-ori .lot-slot-num {
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+    }
+
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="header-title">
+        <h1>📊 リアルタイムコンソール＆登壇進行 v05.1</h1>
+        <p id="header-sub">名簿一覧 × checkIn（青）× receipt（緑）タイムスタンプ統合モニター</p>
+      </div>
+      <div class="header-actions">
+        <div class="status-badge">
+          <span id="pulse-dot" class="pulse-dot"></span>
+          <span id="sync-label">読込中...</span>
+        </div>
+        <button id="btn-toggle-auto" class="hdr-btn" onclick="toggleAutoSync()">⏸ 自動更新 ON</button>
+        <button class="hdr-btn" onclick="refreshAll()">🔄 今すぐ更新</button>
+        <button type="button" id="btn-switch-scanner" class="hdr-btn" onclick="switchToScanner()" disabled title="QRスキャナー画面へ切り替え">📷 読込中...</button>
+      </div>
+    </header>
+
+    <div class="mode-tabs">
+      <button type="button" id="tab-monitor" class="mode-tab-btn active" onclick="switchMainTab('monitor')">📊 受付・集金一覧</button>
+      <button type="button" id="tab-stage" class="mode-tab-btn" onclick="switchMainTab('stage')">🎤 登壇順・資料ランチャー</button>
+      <button type="button" id="tab-admin" class="mode-tab-btn" style="display: none;" onclick="switchMainTab('admin')">🛠 登壇進行（管理者）</button>
+    </div>
+
+    <div id="panel-console">
+    <!-- クリックで絞り込みできるサマリーカード -->
+    <div class="summary-grid">
+      <button type="button" class="summary-card active" data-filter="all" onclick="setStatusFilter('all')">
+        <div class="summary-label">👥 名簿総数</div>
+        <div id="cnt-total" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-checkin" data-filter="checkedIn" onclick="setStatusFilter('checkedIn')">
+        <div class="summary-label">✅ 来場者 (checkIn)</div>
+        <div id="cnt-checkin" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-unattended" data-filter="notCheckedIn" onclick="setStatusFilter('notCheckedIn')">
+        <div class="summary-label">⏳ 未来場者</div>
+        <div id="cnt-unattended" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-receipt" data-filter="paid" onclick="setStatusFilter('paid')">
+        <div class="summary-label">💰 領収済 (receipt等)</div>
+        <div id="cnt-paid" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-unpaid" data-filter="unpaid" onclick="setStatusFilter('unpaid')">
+        <div class="summary-label">❗ 未領収</div>
+        <div id="cnt-unpaid" class="summary-value">0</div>
+      </button>
+      <button type="button" class="summary-card card-alert" data-filter="checkedInUnpaid" onclick="setStatusFilter('checkedInUnpaid')">
+        <div class="summary-label">⚠️ 来場済・未領収</div>
+        <div id="cnt-alert" class="summary-value">0</div>
+      </button>
+    </div>
+
+    <!-- 支払方法別 集金集計バー（現金突合用） -->
+    <div id="cash-summary-bar" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div style="flex:1;min-width:170px;background:#fffbeb;border:1.5px solid #f59e0b;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;font-weight:800;color:#92400e;">💴 現金集金合計</span>
+        <span id="sum-cash" style="font-size:1.05rem;font-weight:900;color:#78350f;">0円 (0件)</span>
+      </div>
+      <div style="flex:1;min-width:170px;background:#fef2f2;border:1.5px solid #ef4444;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;font-weight:800;color:#991b1b;">📱 PayPay集金合計</span>
+        <span id="sum-paypay" style="font-size:1.05rem;font-weight:900;color:#7f1d1d;">0円 (0件)</span>
+      </div>
+      <div style="flex:1;min-width:170px;background:#ecfdf5;border:1.5px solid #10b981;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;font-weight:800;color:#065f46;">💰 領収済総額</span>
+        <span id="sum-total-paid" style="font-size:1.05rem;font-weight:900;color:#064e3b;">0円 (0件)</span>
+      </div>
+    </div>
+
+    <!-- 検索・フィルター・表示切替 -->
+    <div class="controls-panel">
+      <div class="controls-left">
+        <input id="search-input" class="search-input" type="text" placeholder="🔍 参加ID・Slack名・氏名で検索..." oninput="renderList()">
+        <select id="category-filter" class="filter-select" onchange="renderList()">
+          <option value="">すべての参加区分</option>
+        </select>
+        <select id="sort-select" class="filter-select" onchange="renderList()">
+          <option value="roster">名簿順</option>
+          <option value="checkinDesc">参加時刻が新しい順</option>
+          <option value="receiptDesc">支払時刻が新しい順</option>
+        </select>
+      </div>
+      <div class="view-switch">
+        <button id="btn-view-card" class="view-btn active" onclick="setViewMode('card')">🃏 カード表示</button>
+        <button id="btn-view-table" class="view-btn" onclick="setViewMode('table')">📋 テーブル表示</button>
+      </div>
+    </div>
+
+    <!-- 一覧表示領域 -->
+    <div id="cards-container" class="members-grid"></div>
+
+    <div id="table-container" class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>参加ID</th>
+            <th>表示名（Slack / 氏名）</th>
+            <th>参加区分</th>
+            <th>参加状況 (checkIn)</th>
+            <th>支払状況 (receipt / 名簿)</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+
+    <div id="empty-msg" class="empty-msg" style="display:none;">該当する参加者がいません。</div>
+
+    <!-- 名簿外スキャン検知 -->
+    <div id="extra-section" class="extra-section">
+      <h3>⚠️ 名簿外のスキャン打刻（participants シートに未登録の ID）</h3>
+      <div id="extra-list" style="font-size:0.82rem; color:#7c2d12;"></div>
+    </div>
+    </div> <!-- /#panel-console -->
+
+    <!-- 参加者・司会用：登壇順＆資料ランチャー -->
+    <div id="panel-stage" class="stage-panel">
+      <div id="stage-list-public" class="stage-list"></div>
+    </div>
+
+    <!-- 管理者専用：登壇中チェックボックス操作パネル -->
+    <div id="panel-admin" class="stage-panel">
+      <div class="admin-toolbar">
+        <div style="font-size:0.86rem; color:#1e3a8a; font-weight:700;">
+          🎤 R列（登壇中 True/False）をスプレッドシートとリアルタイム同期します
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="btn-open-lottery" class="btn-open-lottery" onclick="openLotteryModal()">
+            🌪️ 登壇順決定ツール
+          </button>
+          <button type="button" id="btn-next-presenter" class="btn-next-presenter" onclick="advanceNextPresenter()">
+            ▶ 次の人を登壇中（TRUE）にする
+          </button>
+        </div>
+      </div>
+      <div id="stage-list-admin" class="stage-list"></div>
+    </div>
+  </div>
+
+  <!-- 🌪️ 登壇順決定ツール（嵐の抽選モーダル） -->
+  <div id="lottery-modal">
+    <div class="lottery-header">
+      <h2>🌪️ 登壇順決定ツール（後ろから順番に決定！）</h2>
+      <div class="lottery-hdr-btns">
+        <span id="lot-summary-badge" style="font-size:0.82rem;color:#cbd5e1;font-weight:700;"></span>
+        <button type="button" id="btn-lot-sound" class="lot-btn is-sound-on" onclick="toggleLotterySound()">🔊 効果音 ON</button>
+        <button type="button" class="lot-btn" onclick="closeLotteryModal()">✖ 閉じる</button>
+      </div>
+    </div>
+
+    <div class="lottery-body">
+      <!-- 左：対象者選択 -->
+      <div class="lot-panel">
+        <div class="lot-panel-hdr">
+          <div>👥 抽選対象者（OFF＝欠席・遅刻で空欄）</div>
+          <div class="lot-filter-row">
+            <button type="button" class="lot-mini-btn" onclick="filterLotteryCheckedInOnly()">✅ 来場済のみ</button>
+            <button type="button" class="lot-mini-btn" onclick="selectAllLotteryMembers()">👥 全員ON</button>
+            <button type="button" class="lot-mini-btn" onclick="unlockPresetOrders()">🔓 固定解除</button>
+          </div>
+        </div>
+        <div id="lot-member-list" class="lot-list"></div>
+      </div>
+
+      <!-- 中央：嵐のアリーナ -->
+      <div class="lot-center">
+        <div id="lot-arena" class="lot-arena">
+          <div id="lot-storm-layer" class="storm-layer"></div>
+          <div id="lot-spotlight" class="lot-spotlight">
+            <div class="lot-spot-badge">🌪️ READY</div>
+            <div class="lot-spot-name">「登壇順決定」を押してください</div>
+            <div class="lot-spot-sub">大トリ（最後尾）から順に決定します／事前入力済みの番号は優先固定されます</div>
+          </div>
+        </div>
+        <div class="lot-controls">
+          <button type="button" id="btn-lot-start" class="btn-storm-start" onclick="startStormLottery()">
+            🌪️ 登壇順決定！
+          </button>
+          <button type="button" id="btn-lot-save" class="btn-storm-save" onclick="saveLotteryToSheet()" disabled>
+            💾 登壇資料リストへ保存
+          </button>
+        </div>
+      </div>
+
+      <!-- 右：確定した登壇順リスト -->
+      <div class="lot-panel">
+        <div class="lot-panel-hdr">
+          <div>🏆 決定した登壇順（1番〜大トリ）</div>
+          <div style="font-size:0.74rem;color:#94a3b8;">🔒＝事前決定固定枠 ／ 欠席・遅刻は空欄保存</div>
+        </div>
+        <div id="lot-slot-list" class="lot-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PAID_KEYWORDS = ['済', '支払済', '領収済', '決済済', 'paid', '無料', '招待'];
+    const POLL_INTERVAL_MS = 5000;
+
+    let rosterList = [];
+    let checkInMap = {};
+    let receiptMap = {};
+    let currentFilter = 'all';
+    let currentView = 'card';
+    let autoSyncEnabled = true;
+    let pollTimer = null;
+
+    const INITIAL_VIEW_MODE = '<?= typeof initialView !== "undefined" ? initialView : "monitor" ?>';
+    let activeMainTab = (INITIAL_VIEW_MODE === 'stage' || INITIAL_VIEW_MODE === 'admin') ? INITIAL_VIEW_MODE : 'monitor';
+
+    if (INITIAL_VIEW_MODE === 'admin') {
+      document.getElementById('tab-admin').style.display = '';
+    }
+    if (INITIAL_VIEW_MODE === 'stage') {
+      const modeTabsEl = document.querySelector('.mode-tabs');
+      if (modeTabsEl) modeTabsEl.style.display = 'none';
+      const scannerBtnEl = document.getElementById('btn-switch-scanner');
+      if (scannerBtnEl) scannerBtnEl.style.display = 'none';
+    }
+
+    function switchMainTab(tabKey) {
+      if (tabKey === 'admin' && INITIAL_VIEW_MODE !== 'admin') return;
+      if (INITIAL_VIEW_MODE === 'stage' && tabKey !== 'stage') return;
+      activeMainTab = tabKey;
+      document.getElementById('tab-monitor').classList.toggle('active', tabKey === 'monitor');
+      document.getElementById('tab-stage').classList.toggle('active', tabKey === 'stage');
+      document.getElementById('tab-admin').classList.toggle('active', tabKey === 'admin');
+      document.getElementById('panel-console').style.display = (tabKey === 'monitor') ? 'block' : 'none';
+      document.getElementById('panel-stage').classList.toggle('is-visible', tabKey === 'stage');
+      document.getElementById('panel-admin').classList.toggle('is-visible', tabKey === 'admin');
+      renderStagePanels();
+    }
+
+    function getOrderedSpeakers() {
+      const speakers = rosterList.filter(r => r.stageOrder !== null || r.presentationUrl || r.isCurrentPresenter);
+      speakers.sort((a, b) => {
+        const ao = a.stageOrder !== null ? a.stageOrder : 99999;
+        const bo = b.stageOrder !== null ? b.stageOrder : 99999;
+        if (ao !== bo) return ao - bo;
+        return a.sheetRow - b.sheetRow;
+      });
+      return speakers;
+    }
+
+    function buildSlideActionHtml(rawUrl, isAdmin, isBeforeStage) {
+      if (!rawUrl) {
+        return '<span class="btn-slide-disabled">資料未登録</span>';
+      }
+      if (!isAdmin && isBeforeStage) {
+        return '<span class="btn-slide-disabled" title="登壇開始後にアクセスできます">🔒 登壇後に公開</span>';
+      }
+
+      const url = String(rawUrl).trim();
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+      // スマホの参加者画面はプレビュー表示のまま、PC・管理者画面ではOffice/PDF/Driveファイルを直接ダウンロードへ切り替え
+      if (!isAdmin && isMobile) {
+        return `<a class="btn-slide-open" href="${escapeHtml(url)}" target="_blank" rel="noopener">📄 登壇資料を開く</a>`;
+      }
+
+      const lower = url.toLowerCase();
+      if (lower.indexOf('export=download') !== -1) {
+        return `<a class="btn-slide-download" href="${escapeHtml(url)}" target="_blank" rel="noopener" title="PCにダウンロードしてから開きます">📥 DLして開く</a>`;
+      }
+      const isOfficeCompat = lower.indexOf('rtpof=true') !== -1 || lower.indexOf('sd=true') !== -1;
+      const isWebSlideApp =
+        !isOfficeCompat && (
+          lower.indexOf('docs.google.com/presentation') !== -1 ||
+          lower.indexOf('docs.google.com/document') !== -1 ||
+          lower.indexOf('docs.google.com/spreadsheets') !== -1 ||
+          lower.indexOf('canva.com') !== -1
+        );
+
+      if (!isWebSlideApp) {
+        // Google Drive / Docs互換(.ppt/.pptx/.pdf) ファイルURLを強制ダウンロードURLに変換
+        if (lower.indexOf('drive.google.com') !== -1 || lower.indexOf('docs.google.com') !== -1) {
+          const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+          if (m && m[1]) {
+            const dlUrl = `https://drive.google.com/uc?export=download&id=${m[1]}`;
+            return `<a class="btn-slide-download" href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" title="PCにダウンロードしてから開きます">📥 DLして開く</a>`;
+          }
+        }
+        // Office / PDF 等の直リンク
+        if (/\.(pdf|pptx?|ppsx|key|docx?|xlsx?|zip)(\?|#|$)/i.test(lower)) {
+          return `<a class="btn-slide-download" href="${escapeHtml(url)}" download target="_blank" rel="noopener" title="PCにダウンロードしてから開きます">📥 DLして開く</a>`;
+        }
+      }
+
+      return `<a class="btn-slide-open" href="${escapeHtml(url)}" target="_blank" rel="noopener">📄 登壇資料を開く</a>`;
+    }
+
+    function renderStagePanels() {
+      const speakers = getOrderedSpeakers();
+      // R列がTRUEの人のうち最後のインデックスを「現在の登壇中」と判定（次々ON運用に対応）
+      let currentIdx = -1;
+      speakers.forEach((sp, i) => {
+        if (sp.isCurrentPresenter) currentIdx = i;
+      });
+
+      const buildItemHtml = (sp, idx, isAdmin) => {
+        const isDone = (currentIdx !== -1 && idx < currentIdx);
+        const isCurrent = (idx === currentIdx);
+        const isNext = (currentIdx !== -1 && idx === currentIdx + 1) || (currentIdx === -1 && idx === 0);
+
+        let itemClass = 'stage-item';
+        let badgeHtml = '';
+        if (isCurrent) {
+          itemClass += ' is-current';
+          badgeHtml = '<span class="stage-badge stage-badge-cur">🎤 ただいま登壇中</span>';
+        } else if (isDone) {
+          itemClass += ' is-done';
+          badgeHtml = '<span class="stage-badge stage-badge-done">✔ 登壇済</span>';
+        } else if (isNext) {
+          itemClass += ' is-next';
+          badgeHtml = '<span class="stage-badge stage-badge-next">⏭ 次の登壇者</span>';
+        }
+
+        const initialChar = escapeHtml((sp.displayName || '?').slice(0, 1));
+        const avatarHtml = sp.iconUrl
+          ? `<img class="stage-avatar" src="${escapeHtml(sp.iconUrl)}" alt="" onerror="this.style.display='none'">`
+          : `<div class="stage-avatar-fallback">${initialChar}</div>`;
+
+        const isCheckedIn = !!(checkInMap[sp.id] || sp.rosterCheckInAt);
+        const checkinPillHtml = isCheckedIn
+          ? '<span class="stage-checkin-pill is-in">✅ 来場済</span>'
+          : '<span class="stage-checkin-pill is-out">⏳ 未来場</span>';
+
+        const isBeforeStage = !isCurrent && !isDone;
+        const slideBtnHtml = buildSlideActionHtml(sp.presentationUrl, isAdmin, isBeforeStage);
+
+        const adminControlHtml = isAdmin
+          ? `<label class="admin-chk-label">
+               <input type="checkbox" ${sp.isCurrentPresenter ? 'checked' : ''} onchange="togglePresenterRow(${sp.sheetRow}, this.checked, this)">
+               登壇中 (R列)
+             </label>`
+          : '';
+
+        return `
+          <div class="${itemClass}">
+            <div class="stage-left">
+              <div class="stage-order-num">${escapeHtml(sp.stageOrderLabel || String(idx + 1))}</div>
+              ${avatarHtml}
+              <div class="stage-info">
+                <div class="stage-name">${escapeHtml(sp.displayName)}${badgeHtml}</div>
+                <div style="font-size:0.76rem;color:#64748b;">${escapeHtml(sp.category || '')}</div>
+              </div>
+              <div class="stage-checkin-col">
+                ${checkinPillHtml}
+              </div>
+            </div>
+            <div class="stage-actions">
+              ${slideBtnHtml}
+              ${adminControlHtml}
+            </div>
+          </div>
+        `;
+      };
+
+      const pubEl = document.getElementById('stage-list-public');
+      const admEl = document.getElementById('stage-list-admin');
+      if (speakers.length === 0) {
+        const empty = '<div class="empty-msg">登壇順データ（P列）がまだ登録されていません。</div>';
+        if (pubEl) pubEl.innerHTML = empty;
+        if (admEl) admEl.innerHTML = empty;
+        return;
+      }
+      if (pubEl) pubEl.innerHTML = speakers.map((s, i) => buildItemHtml(s, i, false)).join('');
+      if (admEl) admEl.innerHTML = speakers.map((s, i) => buildItemHtml(s, i, true)).join('');
+    }
+
+    function applyPresenterMap(presenterMap) {
+      if (!presenterMap) return;
+      rosterList.forEach(r => {
+        const key = String(r.sheetRow);
+        if (key in presenterMap) {
+          r.isCurrentPresenter = !!presenterMap[key];
+        }
+      });
+      renderStagePanels();
+    }
+
+    function togglePresenterRow(sheetRow, isOn, chkEl) {
+      if (typeof google === 'undefined') return;
+      if (chkEl) chkEl.disabled = true;
+      updateSyncLabel('R列を更新中...');
+      google.script.run
+        .withSuccessHandler(res => {
+          if (chkEl) chkEl.disabled = false;
+          if (res && res.success) {
+            applyPresenterMap(res.presenterMap);
+            updateSyncLabel('R列を更新しました');
+          } else {
+            if (chkEl) chkEl.checked = !isOn;
+            alert('更新エラー: ' + ((res && res.error) || '失敗'));
+          }
+        })
+        .withFailureHandler(err => {
+          if (chkEl) { chkEl.disabled = false; chkEl.checked = !isOn; }
+          alert('通信エラー: ' + (err.message || err));
+        })
+        .setPresenterActive(sheetRow, isOn);
+    }
+
+    function advanceNextPresenter() {
+      const speakers = getOrderedSpeakers();
+      if (speakers.length === 0) return;
+      let currentIdx = -1;
+      speakers.forEach((sp, i) => { if (sp.isCurrentPresenter) currentIdx = i; });
+      const nextIdx = currentIdx + 1;
+      if (nextIdx >= speakers.length) {
+        alert('全員の登壇が完了しています！');
+        return;
+      }
+      const target = speakers[nextIdx];
+      const btn = document.getElementById('btn-next-presenter');
+      if (btn) btn.disabled = true;
+      updateSyncLabel(`${target.displayName} さんを登壇中(TRUE)へ更新中...`);
+      google.script.run
+        .withSuccessHandler(res => {
+          if (btn) btn.disabled = false;
+          if (res && res.success) {
+            applyPresenterMap(res.presenterMap);
+            updateSyncLabel(`登壇中を更新: ${target.displayName}`);
+          } else {
+            alert('更新エラー: ' + ((res && res.error) || '失敗'));
+          }
+        })
+        .withFailureHandler(err => {
+          if (btn) btn.disabled = false;
+          alert('通信エラー: ' + (err.message || err));
+        })
+        .setPresenterActive(target.sheetRow, true);
+    }
+
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isPrePaid(statusText) {
+      const s = String(statusText || '').trim().toLowerCase();
+      if (!s) return false;
+      if (s.indexOf('未') !== -1) return false;
+      return PAID_KEYWORDS.some(k => s.indexOf(k.toLowerCase()) !== -1);
+    }
+
+    function computeMergedRecords() {
+      const rosterIdSet = new Set();
+      const merged = rosterList.map(item => {
+        rosterIdSet.add(item.id);
+        const ci = checkInMap[item.id] || null;
+        const rc = receiptMap[item.id] || null;
+        const prePaid = !rc && isPrePaid(item.rosterPaymentStatus);
+        const isPaid = Boolean(rc || prePaid);
+        const resolvedPayMethod = (rc && rc.paymentMethod) ? rc.paymentMethod : (item.paymentMethod || '');
+        const feeNum = Number(String(item.feeAmount || '').replace(/[^\d]/g, '')) || 0;
+
+        return {
+          ...item,
+          checkIn: ci,
+          receipt: rc,
+          resolvedPayMethod: resolvedPayMethod,
+          feeNum: feeNum,
+          isCheckedIn: Boolean(ci),
+          isPrePaid: prePaid,
+          isPaid: isPaid
+        };
+      });
+
+      // 名簿外スキャン検出
+      const extraIds = new Set([...Object.keys(checkInMap), ...Object.keys(receiptMap)]);
+      const extras = [];
+      extraIds.forEach(id => {
+        if (!rosterIdSet.has(id)) {
+          extras.push({
+            id: id,
+            checkIn: checkInMap[id] || null,
+            receipt: receiptMap[id] || null
+          });
+        }
+      });
+
+      return { merged, extras };
+    }
+
+    function populateCategoryFilter() {
+      const select = document.getElementById('category-filter');
+      const prev = select.value;
+      const cats = Array.from(new Set(rosterList.map(r => r.category).filter(Boolean)));
+      select.innerHTML = '<option value="">すべての参加区分</option>';
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      });
+      if (cats.includes(prev)) {
+        select.value = prev;
+      }
+    }
+
+    function setStatusFilter(filterKey) {
+      currentFilter = filterKey;
+      document.querySelectorAll('.summary-card').forEach(el => {
+        el.classList.toggle('active', el.dataset.filter === filterKey);
+      });
+      renderList();
+    }
+
+    function setViewMode(mode) {
+      currentView = mode;
+      document.getElementById('btn-view-card').classList.toggle('active', mode === 'card');
+      document.getElementById('btn-view-table').classList.toggle('active', mode === 'table');
+      renderList();
+    }
+
+    function renderList() {
+      const { merged, extras } = computeMergedRecords();
+
+      // サマリー集計
+      const total = merged.length;
+      const checkedInCnt = merged.filter(r => r.isCheckedIn).length;
+      const unattendedCnt = total - checkedInCnt;
+      const paidCnt = merged.filter(r => r.isPaid).length;
+      const unpaidCnt = total - paidCnt;
+      const alertCnt = merged.filter(r => r.isCheckedIn && !r.isPaid).length;
+
+      document.getElementById('cnt-total').innerText = total;
+      document.getElementById('cnt-checkin').innerText = checkedInCnt;
+      document.getElementById('cnt-unattended').innerText = unattendedCnt;
+      document.getElementById('cnt-paid').innerText = paidCnt;
+      document.getElementById('cnt-unpaid').innerText = unpaidCnt;
+      document.getElementById('cnt-alert').innerText = alertCnt;
+
+      // 支払方法別の金額集計（現金突合用）
+      let cashSum = 0, cashCnt = 0;
+      let paypaySum = 0, paypayCnt = 0;
+      let totalPaidSum = 0;
+      merged.forEach(r => {
+        if (!r.isPaid) return;
+        totalPaidSum += r.feeNum;
+        const pm = String(r.resolvedPayMethod || '').toLowerCase();
+        if (pm.indexOf('現金') !== -1) {
+          cashSum += r.feeNum;
+          cashCnt++;
+        } else if (pm.indexOf('paypay') !== -1) {
+          paypaySum += r.feeNum;
+          paypayCnt++;
+        }
+      });
+      const elCash = document.getElementById('sum-cash');
+      const elPayPay = document.getElementById('sum-paypay');
+      const elTotalPaid = document.getElementById('sum-total-paid');
+      if (elCash) elCash.innerText = `${cashSum.toLocaleString()}円 (${cashCnt}件)`;
+      if (elPayPay) elPayPay.innerText = `${paypaySum.toLocaleString()}円 (${paypayCnt}件)`;
+      if (elTotalPaid) elTotalPaid.innerText = `${totalPaidSum.toLocaleString()}円 (${paidCnt}件)`;
+
+      // 絞り込み
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const cat = document.getElementById('category-filter').value;
+      const sortMode = document.getElementById('sort-select').value;
+
+      let filtered = merged.filter(r => {
+        if (currentFilter === 'checkedIn' && !r.isCheckedIn) return false;
+        if (currentFilter === 'notCheckedIn' && r.isCheckedIn) return false;
+        if (currentFilter === 'paid' && !r.isPaid) return false;
+        if (currentFilter === 'unpaid' && r.isPaid) return false;
+        if (currentFilter === 'checkedInUnpaid' && !(r.isCheckedIn && !r.isPaid)) return false;
+        if (cat && r.category !== cat) return false;
+        if (q) {
+          const hay = `${r.id} ${r.slackName} ${r.name} ${r.category}`.toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      if (sortMode === 'checkinDesc') {
+        filtered.sort((a, b) => (b.checkIn ? b.checkIn.ms : 0) - (a.checkIn ? a.checkIn.ms : 0));
+      } else if (sortMode === 'receiptDesc') {
+        filtered.sort((a, b) => (b.receipt ? b.receipt.ms : 0) - (a.receipt ? a.receipt.ms : 0));
+      } else {
+        filtered.sort((a, b) => a.rowNo - b.rowNo);
+      }
+
+      const cardsEl = document.getElementById('cards-container');
+      const tableWrapEl = document.getElementById('table-container');
+      const tableBodyEl = document.getElementById('table-body');
+      const emptyEl = document.getElementById('empty-msg');
+
+      if (filtered.length === 0) {
+        cardsEl.innerHTML = '';
+        tableBodyEl.innerHTML = '';
+        cardsEl.style.display = 'none';
+        tableWrapEl.style.display = 'none';
+        emptyEl.style.display = 'block';
+      } else {
+        emptyEl.style.display = 'none';
+        if (currentView === 'card') {
+          tableWrapEl.style.display = 'none';
+          cardsEl.style.display = 'grid';
+          cardsEl.innerHTML = filtered.map(r => {
+            let stateClass = 'state-waiting';
+            if (r.isCheckedIn && r.isPaid) stateClass = 'state-both';
+            else if (r.isCheckedIn) stateClass = 'state-checkin-only';
+            else if (r.isPaid) stateClass = 'state-receipt-only';
+
+            const ciHtml = r.checkIn
+              ? `<div class="ts-pill checkin-on"><span>✅ 来場済 (checkIn)</span><span class="ts-time">${escapeHtml(r.checkIn.timeStr)}</span></div>`
+              : `<div class="ts-pill checkin-off"><span><strong>⏳ 未来場</strong></span><span class="ts-time">--:--:--</span></div>`;
+
+            let rcHtml = '';
+            const payBadge = r.resolvedPayMethod ? ` / ${escapeHtml(r.resolvedPayMethod)}` : '';
+            if (r.receipt) {
+              rcHtml = `<div class="ts-pill receipt-on"><span>💰 領収済${payBadge}</span><span class="ts-time">${escapeHtml(r.receipt.timeStr)}</span></div>`;
+            } else if (r.isPrePaid) {
+              rcHtml = `<div class="ts-pill receipt-pre"><span>💳 事前支払済${payBadge}</span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus)}</span></div>`;
+            } else {
+              rcHtml = `<div class="ts-pill receipt-off"><span><strong>⚠️ 未領収</strong></span><span class="ts-time">${escapeHtml(r.rosterPaymentStatus || '未')}</span></div>`;
+            }
+
+            const subLine = (r.name && r.slackName && r.name !== r.slackName)
+              ? `<div class="member-subname">${escapeHtml(r.name)}</div>`
+              : '';
+
+            return `
+              <div class="member-card ${stateClass}">
+                <div class="card-top">
+                  <span class="id-badge">${escapeHtml(r.id)}</span>
+                  <span class="cat-badge">${escapeHtml(r.category || '区分なし')}</span>
+                </div>
+                <div>
+                  <div class="member-name">${escapeHtml(r.displayName)}</div>
+                  ${subLine}
+                </div>
+                <div class="status-badges">
+                  ${ciHtml}
+                  ${rcHtml}
+                </div>
+              </div>
+            `;
+          }).join('');
+        } else {
+          cardsEl.style.display = 'none';
+          tableWrapEl.style.display = 'block';
+          tableBodyEl.innerHTML = filtered.map(r => {
+            const ciCell = r.checkIn
+              ? `<span class="inline-pill ts-pill checkin-on">✅ ${escapeHtml(r.checkIn.timeStr)}</span>`
+              : `<span class="inline-pill ts-pill checkin-off"><strong>⏳ 未来場</strong></span>`;
+            let rcCell = '';
+            const payLabel = r.resolvedPayMethod ? ` (${escapeHtml(r.resolvedPayMethod)})` : '';
+            if (r.receipt) {
+              rcCell = `<span class="inline-pill ts-pill receipt-on">💰 ${escapeHtml(r.receipt.timeStr)}${payLabel}</span>`;
+            } else if (r.isPrePaid) {
+              rcCell = `<span class="inline-pill ts-pill receipt-pre">💳 ${escapeHtml(r.rosterPaymentStatus)}${payLabel}</span>`;
+            } else {
+              rcCell = `<span class="inline-pill ts-pill receipt-off"><strong>⚠️ 未領収</strong></span>`;
+            }
+            return `
+              <tr>
+                <td>${r.rowNo}</td>
+                <td><span class="id-badge">${escapeHtml(r.id)}</span></td>
+                <td><strong>${escapeHtml(r.displayName)}</strong></td>
+                <td>${escapeHtml(r.category || '-')}</td>
+                <td>${ciCell}</td>
+                <td>${rcCell}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      // 名簿外スキャン表示
+      const extraSec = document.getElementById('extra-section');
+      const extraListEl = document.getElementById('extra-list');
+      if (extras.length > 0) {
+        extraSec.style.display = 'block';
+        extraListEl.innerHTML = extras.map(ex => {
+          const ci = ex.checkIn ? `checkIn: ${escapeHtml(ex.checkIn.timeStr)}` : '';
+          const rc = ex.receipt ? `receipt: ${escapeHtml(ex.receipt.timeStr)}` : '';
+          return `<div>・<strong>${escapeHtml(ex.id)}</strong>（${[ci, rc].filter(Boolean).join(' / ')}）</div>`;
+        }).join('');
+      } else {
+        extraSec.style.display = 'none';
+      }
+    }
+
+    function updateSyncLabel(text) {
+      const el = document.getElementById('sync-label');
+      if (el) el.innerText = text;
+    }
+
+    function refreshAll() {
+      updateSyncLabel('同期中...');
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.success) {
+            rosterList = res.roster || [];
+            checkInMap = res.checkInMap || {};
+            receiptMap = res.receiptMap || {};
+            if (res.presenterMap) applyPresenterMap(res.presenterMap);
+            if (res.eventTitle || res.spreadsheetName) {
+              const subSuffix = (INITIAL_VIEW_MODE === 'stage')
+                ? '登壇順・資料ランチャー'
+                : 'checkIn（青）× receipt（緑）統合モニター';
+              document.getElementById('header-sub').innerText =
+                `${res.eventTitle || res.spreadsheetName} ｜ ${subSuffix}`;
+            }
+            const scannerBtn = document.getElementById('btn-switch-scanner');
+            if (INITIAL_VIEW_MODE !== 'stage') {
+              if (res.scannerUrl) {
+                window.__scannerTargetUrl = String(res.scannerUrl).trim();
+              }
+              if (scannerBtn) {
+                scannerBtn.disabled = false;
+                scannerBtn.innerText = '📷 スキャナー';
+              }
+            }
+            populateCategoryFilter();
+            renderList();
+            renderStagePanels();
+            updateSyncLabel(`最終同期: ${res.syncedAt}`);
+          } else {
+            updateSyncLabel(`エラー: ${(res && res.error) || '読込失敗'}`);
+          }
+        })
+        .withFailureHandler(err => {
+          updateSyncLabel(`通信エラー: ${err.message || err}`);
+        })
+        .getInitialConsoleData();
+    }
+
+    function switchToScanner() {
+      if (INITIAL_VIEW_MODE === 'stage') return;
+      const url = window.__scannerTargetUrl || '';
+      if (!url) {
+        alert('スキャナーURLが取得できていません。settingsシートの webAppUrl、またはスクリプトプロパティ SCANNER_APP_URL をご確認ください。');
+        return;
+      }
+      const win = window.open(url, '_blank');
+      if (!win) {
+        try {
+          window.top.location.href = url;
+        } catch (e) {}
+      }
+    }
+
+    function pollLiveScans() {
+      if (!autoSyncEnabled) return;
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.success) {
+            checkInMap = res.checkInMap || {};
+            receiptMap = res.receiptMap || {};
+            renderList();
+            if (res.presenterMap) {
+              applyPresenterMap(res.presenterMap);
+            }
+            updateSyncLabel(`自動同期: ${res.syncedAt}`);
+          }
+        })
+        .withFailureHandler(err => {
+          console.warn('pollLiveScans error:', err);
+        })
+        .getLiveScanData();
+    }
+
+    function toggleAutoSync() {
+      autoSyncEnabled = !autoSyncEnabled;
+      const btn = document.getElementById('btn-toggle-auto');
+      const dot = document.getElementById('pulse-dot');
+      btn.innerText = autoSyncEnabled ? '⏸ 自動更新 ON' : '▶ 自動更新 OFF';
+      dot.classList.toggle('paused', !autoSyncEnabled);
+      if (autoSyncEnabled) {
+        pollLiveScans();
+      }
+    }
+
+    // =========================================================================
+    // 🌪️ 登壇順決定ツール（嵐の抽選・後ろから決定・事前番号優先）
+    // =========================================================================
+    let lotterySoundOn = true;
+    let lotteryRunning = false;
+    let lotteryHasResult = false;
+    let lotteryPresetLocked = true;
+    let lotteryIncludedIds = new Set();
+    let lotteryAssignments = {}; // order(1..N) -> rosterItem
+    let lotteryFixedOrders = new Set();
+    let stormAnimId = null;
+    let lotAudioCtx = null;
+
+    function getLotAudioCtx() {
+      if (!lotAudioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) lotAudioCtx = new AC();
+      }
+      if (lotAudioCtx && lotAudioCtx.state === 'suspended') {
+        lotAudioCtx.resume().catch(() => {});
+      }
+      return lotAudioCtx;
+    }
+
+    function playLotTone(freq, durationSec, type, vol) {
+      if (!lotterySoundOn) return;
+      try {
+        const ctx = getLotAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(vol || 0.14, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSec);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + durationSec);
+      } catch (e) {}
+    }
+
+    function playStormSwirlSound() {
+      if (!lotterySoundOn) return;
+      [220, 277, 330, 440, 554].forEach((f, idx) => {
+        setTimeout(() => playLotTone(f, 0.18, 'triangle', 0.08), idx * 90);
+      });
+    }
+
+    function playSlotLockSound(isDramatic) {
+      if (!lotterySoundOn) return;
+      if (isDramatic) {
+        playLotTone(196, 0.28, 'sawtooth', 0.14);
+        setTimeout(() => playLotTone(523.25, 0.35, 'triangle', 0.18), 110);
+      } else {
+        playLotTone(659.25, 0.14, 'triangle', 0.14);
+      }
+    }
+
+    function playLotFanfare() {
+      if (!lotterySoundOn) return;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playLotTone(f, 0.35, 'triangle', 0.16), i * 110);
+      });
+    }
+
+    function toggleLotterySound() {
+      lotterySoundOn = !lotterySoundOn;
+      const btn = document.getElementById('btn-lot-sound');
+      if (btn) {
+        btn.classList.toggle('is-sound-on', lotterySoundOn);
+        btn.innerText = lotterySoundOn ? '🔊 効果音 ON' : '🔇 効果音 OFF';
+      }
+    }
+
+    function openLotteryModal() {
+      if (INITIAL_VIEW_MODE !== 'admin') return;
+      lotteryPresetLocked = true;
+      lotteryHasResult = false;
+      lotteryIncludedIds = new Set(rosterList.map(r => r.id));
+      document.getElementById('lottery-modal').classList.add('is-open');
+      rebuildLotteryState();
+    }
+
+    function closeLotteryModal() {
+      if (lotteryRunning) {
+        if (!confirm('抽選アニメーションを実行中です。中断して閉じますか？')) return;
+        stopStormAnimation();
+        lotteryRunning = false;
+      }
+      document.getElementById('lottery-modal').classList.remove('is-open');
+    }
+
+    function filterLotteryCheckedInOnly() {
+      if (lotteryRunning) return;
+      lotteryIncludedIds = new Set(
+        rosterList.filter(r => Boolean(checkInMap[r.id] || r.rosterCheckInAt)).map(r => r.id)
+      );
+      lotteryHasResult = false;
+      rebuildLotteryState();
+    }
+
+    function selectAllLotteryMembers() {
+      if (lotteryRunning) return;
+      lotteryIncludedIds = new Set(rosterList.map(r => r.id));
+      lotteryHasResult = false;
+      rebuildLotteryState();
+    }
+
+    function unlockPresetOrders() {
+      if (lotteryRunning) return;
+      if (!confirm('事前にスプレッドシートA列に入力されている固定番号を解除して、全員を抽選対象にしますか？')) return;
+      lotteryPresetLocked = false;
+      lotteryHasResult = false;
+      rebuildLotteryState();
+    }
+
+    function toggleLotteryMember(id, checked) {
+      if (lotteryRunning) return;
+      if (checked) lotteryIncludedIds.add(id);
+      else lotteryIncludedIds.delete(id);
+      lotteryHasResult = false;
+      rebuildLotteryState();
+    }
+
+    function computeLotteryPlan() {
+      const activeMembers = rosterList.filter(r => lotteryIncludedIds.has(r.id));
+      const excludedMembers = rosterList.filter(r => !lotteryIncludedIds.has(r.id));
+      const totalN = activeMembers.length;
+
+      const fixedMap = {}; // order -> member
+      const usedMemberIds = new Set();
+
+      if (lotteryPresetLocked) {
+        activeMembers.forEach(m => {
+          const ord = m.stageOrder;
+          if (ord !== null && Number.isInteger(ord) && ord >= 1 && ord <= totalN && !fixedMap[ord]) {
+            fixedMap[ord] = m;
+            usedMemberIds.add(m.id);
+          }
+        });
+      }
+
+      const openOrders = [];
+      for (let k = totalN; k >= 1; k--) {
+        if (!fixedMap[k]) openOrders.push(k); // 後ろから順（大トリ側先頭）
+      }
+      const unfixedMembers = activeMembers.filter(m => !usedMemberIds.has(m.id));
+      return { activeMembers, excludedMembers, totalN, fixedMap, openOrders, unfixedMembers };
+    }
+
+    function rebuildLotteryState() {
+      const plan = computeLotteryPlan();
+      lotteryAssignments = { ...plan.fixedMap };
+      lotteryFixedOrders = new Set(Object.keys(plan.fixedMap).map(Number));
+
+      const badge = document.getElementById('lot-summary-badge');
+      if (badge) {
+        badge.innerText = `対象: ${plan.totalN}名（事前固定: ${lotteryFixedOrders.size}名 / 抽選枠: ${plan.openOrders.length}名 / 欠席・遅刻: ${plan.excludedMembers.length}名）`;
+      }
+
+      renderLotteryMemberList(plan);
+      renderLotterySlotList(plan.totalN, plan.excludedMembers, null);
+
+      const saveBtn = document.getElementById('btn-lot-save');
+      if (saveBtn) {
+        saveBtn.disabled = !(plan.totalN > 0 && plan.openOrders.length === 0);
+      }
+      const startBtn = document.getElementById('btn-lot-start');
+      if (startBtn) {
+        startBtn.disabled = (plan.totalN === 0);
+      }
+    }
+
+    function renderLotteryMemberList(plan) {
+      const listEl = document.getElementById('lot-member-list');
+      if (!listEl) return;
+      listEl.innerHTML = rosterList.map(r => {
+        const isInc = lotteryIncludedIds.has(r.id);
+        const isIn = Boolean(checkInMap[r.id] || r.rosterCheckInAt);
+        const hasFixed = lotteryPresetLocked && isInc && r.stageOrder !== null && r.stageOrder >= 1 && r.stageOrder <= plan.totalN && lotteryAssignments[r.stageOrder] && lotteryAssignments[r.stageOrder].id === r.id;
+        const av = r.iconUrl
+          ? `<img class="lot-avatar-sm" src="${escapeHtml(r.iconUrl)}" alt="" onerror="this.style.display='none'">`
+          : `<div class="lot-avatar-sm" style="display:flex;align-items:center;justify-content:center;font-weight:800;">${escapeHtml((r.displayName || '?').slice(0,1))}</div>`;
+        return `
+          <label class="lot-member-row ${isInc ? '' : 'is-excluded'}">
+            <input type="checkbox" ${isInc ? 'checked' : ''} onchange="toggleLotteryMember('${escapeHtml(r.id)}', this.checked)">
+            ${av}
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(r.displayName)}</div>
+              <div style="font-size:0.68rem;color:${isIn ? '#93c5fd' : '#fde047'};">${isIn ? '✅ 来場済' : '⏳ 未来場'}</div>
+            </div>
+            ${hasFixed ? `<span class="lot-fixed-tag">🔒 ${r.stageOrder}番</span>` : ''}
+          </label>
+        `;
+      }).join('');
+    }
+
+    function renderLotterySlotList(totalN, excludedMembers, justLockedOrder) {
+      const slotEl = document.getElementById('lot-slot-list');
+      if (!slotEl) return;
+      const rows = [];
+      for (let ord = 1; ord <= totalN; ord++) {
+        const m = lotteryAssignments[ord];
+        const isFixed = lotteryFixedOrders.has(ord);
+        const isOri = (ord === totalN);
+        const isJust = (ord === justLockedOrder);
+        let cls = 'lot-slot-row';
+        if (isOri) cls += ' is-ori';
+        if (isFixed) cls += ' is-fixed';
+        if (isJust) cls += ' is-just-locked';
+
+        const av = m
+          ? (m.iconUrl
+              ? `<img class="lot-avatar-sm" src="${escapeHtml(m.iconUrl)}" alt="" onerror="this.style.display='none'">`
+              : `<div class="lot-avatar-sm" style="display:flex;align-items:center;justify-content:center;font-weight:800;">${escapeHtml((m.displayName || '?').slice(0,1))}</div>`)
+          : '';
+        rows.push(`
+          <div class="${cls}" id="lot-slot-${ord}">
+            <span class="lot-slot-num">${ord}</span>
+            ${av}
+            <span style="flex:1;font-weight:${m ? '800' : '500'};color:${m ? '#ffffff' : '#64748b'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${m ? escapeHtml(m.displayName) : '（抽選待ち）'}
+            </span>
+            ${isOri ? '<span style="font-size:0.68rem;font-weight:800;color:#fde047;">大トリ</span>' : ''}
+            ${isFixed ? '<span style="font-size:0.68rem;font-weight:800;color:#fbbf24;">🔒</span>' : ''}
+          </div>
+        `);
+      }
+      if (excludedMembers.length > 0) {
+        rows.push('<div style="margin-top:8px;padding:4px 6px;font-size:0.72rem;color:#94a3b8;font-weight:800;">欠席・遅刻（空欄）</div>');
+        excludedMembers.forEach(ex => {
+          rows.push(`
+            <div class="lot-slot-row" style="opacity:0.5;">
+              <span class="lot-slot-num" style="background:transparent;border:1px dashed #475569;">-</span>
+              <span style="flex:1;color:#cbd5e1;">${escapeHtml(ex.displayName)}</span>
+            </div>
+          `);
+        });
+      }
+      slotEl.innerHTML = rows.join('');
+      if (justLockedOrder) {
+        const target = document.getElementById(`lot-slot-${justLockedOrder}`);
+        if (target) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+
+    function startStormAnimation(members) {
+      stopStormAnimation();
+      const layer = document.getElementById('lot-storm-layer');
+      const arena = document.getElementById('lot-arena');
+      if (!layer || !arena) return;
+      arena.classList.add('is-storm');
+
+      layer.innerHTML = members.map((m, i) => {
+        const av = m.iconUrl
+          ? `<img src="${escapeHtml(m.iconUrl)}" alt="" onerror="this.style.display='none'">`
+          : `<div class="storm-flyer-fallback">${escapeHtml((m.displayName || '?').slice(0,1))}</div>`;
+        return `<div class="storm-flyer" data-idx="${i}">${av}<span class="storm-flyer-name">${escapeHtml(m.displayName)}</span></div>`;
+      }).join('');
+
+      const flyers = Array.from(layer.querySelectorAll('.storm-flyer'));
+      const startTs = performance.now();
+
+      const step = (now) => {
+        const t = (now - startTs) / 1000;
+        const w = arena.clientWidth || 500;
+        const h = arena.clientHeight || 360;
+        const maxRx = Math.max(90, w * 0.36);
+        const maxRy = Math.max(70, h * 0.34);
+
+        flyers.forEach((el, i) => {
+          const baseAngle = (i / Math.max(1, flyers.length)) * Math.PI * 2;
+          const speed = 3.8 + (i % 4) * 0.75;
+          const angle = baseAngle + t * speed;
+          const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * 2.4 + i));
+          const x = Math.cos(angle) * maxRx * pulse;
+          const y = Math.sin(angle * 1.15) * maxRy * pulse;
+          const rot = (t * 240 + i * 35) % 360;
+          const scale = 0.65 + 0.5 * Math.abs(Math.cos(t * 3 + i));
+          el.style.transform = `translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px)) rotate(${(Math.sin(t * 5 + i) * 18).toFixed(1)}deg) scale(${scale.toFixed(2)})`;
+          el.style.opacity = String(0.55 + 0.45 * Math.sin(t * 4 + i) * 0.5 + 0.22);
+        });
+        stormAnimId = requestAnimationFrame(step);
+      };
+      stormAnimId = requestAnimationFrame(step);
+    }
+
+    function stopStormAnimation() {
+      if (stormAnimId) {
+        cancelAnimationFrame(stormAnimId);
+        stormAnimId = null;
+      }
+      const arena = document.getElementById('lot-arena');
+      const layer = document.getElementById('lot-storm-layer');
+      if (arena) arena.classList.remove('is-storm');
+      if (layer) layer.innerHTML = '';
+    }
+
+    function sleepMs(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function startStormLottery() {
+      if (lotteryRunning) return;
+      const plan = computeLotteryPlan();
+      if (plan.totalN === 0) {
+        alert('抽選対象者が0名です。左側のチェックボックスを確認してください。');
+        return;
+      }
+      if (plan.openOrders.length === 0) {
+        alert('すべての対象者に事前固定番号が入っています。再抽選する場合は「🔓 固定解除」を押してください。');
+        return;
+      }
+      if (lotteryHasResult) {
+        if (!confirm('すでに決定した登壇順を破棄して、もう一度抽選しますか？')) return;
+      }
+
+      lotteryRunning = true;
+      lotteryHasResult = false;
+      lotteryAssignments = { ...plan.fixedMap };
+      lotteryFixedOrders = new Set(Object.keys(plan.fixedMap).map(Number));
+      renderLotterySlotList(plan.totalN, plan.excludedMembers, null);
+
+      document.getElementById('btn-lot-start').disabled = true;
+      document.getElementById('btn-lot-save').disabled = true;
+
+      // Fisher-Yates シャッフル
+      const pool = [...plan.unfixedMembers];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      const spotEl = document.getElementById('lot-spotlight');
+      spotEl.innerHTML = `
+        <div class="lot-spot-badge">🌪️ 嵐のシャッフル中...</div>
+        <div class="lot-spot-name">運命の登壇順を攪拌中！</div>
+        <div class="lot-spot-sub">全 ${plan.openOrders.length} 枠を後ろ（大トリ側）から決定します</div>
+      `;
+
+      startStormAnimation(plan.unfixedMembers);
+      playStormSwirlSound();
+      await sleepMs(2600);
+
+      // 後ろの空き枠から順に確定（大トリ〜ラスト3枠＆1番手は溜め演出、中盤は0.4秒テンポ）
+      const totalOpen = plan.openOrders.length;
+      for (let idx = 0; idx < totalOpen; idx++) {
+        if (!document.getElementById('lottery-modal').classList.contains('is-open')) {
+          lotteryRunning = false;
+          return;
+        }
+        const targetOrder = plan.openOrders[idx];
+        const chosen = pool[idx];
+        const remainAfter = totalOpen - 1 - idx;
+        const isTop3End = (idx < 3); // 後ろから3枠（大トリ付近）
+        const isFinalThree = (targetOrder <= 3 || remainAfter <= 2);
+
+        if (isTop3End && idx > 0) {
+          spotEl.innerHTML = `
+            <div class="lot-spot-badge">⚡ 第 ${targetOrder} 番${targetOrder === plan.totalN ? '（大トリ）' : ''} 抽選中...</div>
+            <div class="lot-spot-name">誰が来るか…！？</div>
+          `;
+          playLotTone(330, 0.25, 'sine', 0.1);
+          await sleepMs(750);
+        }
+
+        lotteryAssignments[targetOrder] = chosen;
+        playSlotLockSound(isTop3End || isFinalThree);
+
+        const avHtml = chosen.iconUrl
+          ? `<img class="lot-spot-avatar" src="${escapeHtml(chosen.iconUrl)}" alt="" onerror="this.style.display='none'">`
+          : `<div class="lot-spot-fallback">${escapeHtml((chosen.displayName || '?').slice(0,1))}</div>`;
+        spotEl.innerHTML = `
+          <div class="lot-spot-badge">🎯 第 ${targetOrder} 番${targetOrder === plan.totalN ? '（大トリ）' : ''} 確定！</div>
+          ${avHtml}
+          <div class="lot-spot-name">${escapeHtml(chosen.displayName)}</div>
+          <div class="lot-spot-sub">${escapeHtml(chosen.category || '')}</div>
+        `;
+
+        renderLotterySlotList(plan.totalN, plan.excludedMembers, targetOrder);
+
+        // 3位確定後 0.6秒 → 2位確定後 0.8秒 → 1位確定（その他大トリ側は950ms、中盤は400ms）
+        let waitMs = 400;
+        if (targetOrder === 3 || remainAfter === 2) {
+          waitMs = 600;
+        } else if (targetOrder === 2 || remainAfter === 1) {
+          waitMs = 800;
+        } else if (targetOrder === 1 || remainAfter === 0 || isTop3End) {
+          waitMs = 950;
+        }
+        await sleepMs(waitMs);
+      }
+
+      stopStormAnimation();
+      playLotFanfare();
+      spotEl.innerHTML = `
+        <div class="lot-spot-badge">🎉 全員確定！</div>
+        <div class="lot-spot-name">登壇順が決定しました！</div>
+        <div class="lot-spot-sub">「💾 登壇資料リストへ保存」を押すと外部スプレッドシートへ反映されます</div>
+      `;
+
+      lotteryRunning = false;
+      lotteryHasResult = true;
+      document.getElementById('btn-lot-start').disabled = false;
+      document.getElementById('btn-lot-save').disabled = false;
+    }
+
+    function saveLotteryToSheet() {
+      if (lotteryRunning) return;
+      const plan = computeLotteryPlan();
+      if (plan.totalN === 0) return;
+      if (!confirm(`決定した登壇順（対象 ${plan.totalN}名、欠席・遅刻 ${plan.excludedMembers.length}名は空欄）を外部の「登壇資料リスト」A列へ保存します。\nよろしいですか？`)) {
+        return;
+      }
+
+      const assignments = [];
+      for (let ord = 1; ord <= plan.totalN; ord++) {
+        const m = lotteryAssignments[ord];
+        if (m) {
+          assignments.push({ name: m.name || m.displayName, slackName: m.slackName || '', order: ord });
+        }
+      }
+      plan.excludedMembers.forEach(ex => {
+        assignments.push({ name: ex.name || ex.displayName, slackName: ex.slackName || '', order: '' });
+      });
+
+      const saveBtn = document.getElementById('btn-lot-save');
+      saveBtn.disabled = true;
+      saveBtn.innerText = '⏳ 保存中...';
+
+      google.script.run
+        .withSuccessHandler(res => {
+          saveBtn.disabled = false;
+          saveBtn.innerText = '💾 登壇資料リストへ保存';
+          if (res && res.success) {
+            alert(`保存しました！\nシート「${res.sheetName}」の登壇順を更新: ${res.updatedCount}件 / 空欄化: ${res.clearedCount}件\n※IMPORTRANGE 経由で数秒後に登壇順一覧へ反映されます。`);
+            refreshAll();
+          } else {
+            alert('保存エラー: ' + ((res && res.error) || '失敗しました'));
+          }
+        })
+        .withFailureHandler(err => {
+          saveBtn.disabled = false;
+          saveBtn.innerText = '💾 登壇資料リストへ保存';
+          alert('通信エラー: ' + (err.message || err));
+        })
+        .saveStageOrderToExternalSheet(assignments);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      switchMainTab(activeMainTab);
+      refreshAll();
+      pollTimer = setInterval(pollLiveScans, POLL_INTERVAL_MS);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,2265 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <title>Premium QR Scanner v05</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #6366f1;
+      --accent: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --bg: #030712;
+      --card-bg: rgba(31, 41, 55, 0.8);
+      --text: #f9fafc;
+      --text-muted: #94a3b8;
+      --glass: rgba(255, 255, 255, 0.04);
+      --glass-border: rgba(255, 255, 255, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', 'Noto Sans JP', sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(circle at 0% 0%, rgba(99, 102, 241, 0.2) 0%, transparent 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+      transition: background-color 0.25s ease;
+    }
+
+    /* ScanMode別ベースカラー（checkIn: 青 / receipt: グリーン） */
+    body.theme-checkin {
+      background-color: #07142b;
+      background-image: radial-gradient(circle at 0% 0%, rgba(37, 99, 235, 0.35) 0%, transparent 60%);
+    }
+    body.theme-checkin .glass-card {
+      background: rgba(15, 34, 72, 0.85);
+      border-color: rgba(59, 130, 246, 0.45);
+    }
+    body.theme-checkin .mode-section {
+      border-color: rgba(59, 130, 246, 0.55);
+      background: rgba(12, 35, 77, 0.78);
+    }
+    body.theme-checkin .btn-launch,
+    body.theme-checkin .btn-manual-submit {
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8) !important;
+      box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.75) !important;
+    }
+    body.theme-checkin .launch-section {
+      background: rgba(37, 99, 235, 0.12);
+      border-color: rgba(59, 130, 246, 0.45);
+    }
+
+    body.theme-receipt {
+      background-color: #052018;
+      background-image: radial-gradient(circle at 0% 0%, rgba(16, 185, 129, 0.35) 0%, transparent 60%);
+    }
+    body.theme-receipt .glass-card {
+      background: rgba(6, 58, 44, 0.85);
+      border-color: rgba(16, 185, 129, 0.48);
+    }
+    body.theme-receipt .mode-section {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(6, 78, 59, 0.72);
+    }
+    body.theme-receipt .btn-launch,
+    body.theme-receipt .btn-manual-submit {
+      background: linear-gradient(135deg, #10b981, #047857) !important;
+      box-shadow: 0 8px 20px -6px rgba(16, 185, 129, 0.75) !important;
+    }
+    body.theme-receipt .launch-section {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.48);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 540px;
+    }
+
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 28px;
+      padding: 22px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 8px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #fff 0%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .version-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(99, 102, 241, 0.22);
+      color: #c7d2fe;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      white-space: nowrap;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .stat-item {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      padding: 12px 8px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .stat-value.pending-active {
+      color: var(--warn);
+    }
+
+    /* ScanMode 選択エリア */
+    .mode-section {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      border-radius: 18px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .mode-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .mode-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #c7d2fe;
+    }
+
+    .roster-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .mode-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #scan-mode-select {
+      flex: 1;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      font-family: inherit;
+      outline: none;
+      cursor: pointer;
+    }
+
+    #scan-mode-select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+    }
+
+    .btn-reload {
+      background: var(--glass);
+      color: #cbd5e1;
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+
+    .btn-reload:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+
+    /* 起動・設定エリア */
+    .launch-section {
+      text-align: center;
+      margin-bottom: 16px;
+      padding: 20px 16px;
+      background: rgba(99, 102, 241, 0.06);
+      border: 2px dashed var(--glass-border);
+      border-radius: 22px;
+    }
+
+    .btn-launch {
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      color: white;
+      border: none;
+      padding: 15px 30px;
+      border-radius: 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.25s;
+      box-shadow: 0 8px 20px -6px rgba(99, 102, 241, 0.7);
+      width: 100%;
+      max-width: 300px;
+    }
+
+    .btn-launch:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px -6px rgba(99, 102, 241, 0.85);
+    }
+
+    .btn-launch:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .options-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-btn {
+      background: var(--glass);
+      color: var(--text-muted);
+      border: 1px solid var(--glass-border);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .toggle-btn.active {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+
+    .status-bar {
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: var(--glass);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+      border: 1px solid var(--glass-border);
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    #status-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4b5563;
+      flex-shrink: 0;
+    }
+
+    .status-dot.active {
+      background: var(--accent);
+      animation: pulse 1.5s infinite;
+    }
+
+    .btn-retry {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .logs-container {
+      margin-top: 18px;
+    }
+
+    .logs-header {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #logs {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .log-entry {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      padding: 11px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      animation: slideIn 0.25s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .log-mode-tag {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(99, 102, 241, 0.2);
+      color: #c7d2fe;
+      margin-left: 6px;
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .badge-saving { background: rgba(234, 179, 8, 0.14); color: #eab308; }
+    .badge-retrying { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge-saved { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+    .badge-dup { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+    .badge-error { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="glass-card">
+      <header>
+        <h1>QR Scanner</h1>
+        <span class="version-pill">v05 子ウィンドウ直接送信・名簿連携・重複防止</span>
+      </header>
+
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="stat-label">本日合計（選択モード）</div>
+          <div id="stat-count" class="stat-value">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">最終スキャン</div>
+          <div id="stat-time" class="stat-value">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">未送信待機</div>
+          <div id="stat-pending" class="stat-value">0</div>
+        </div>
+      </div>
+
+      <!-- ScanMode 選択エリア（シート：設定表 から取得） -->
+      <div class="mode-section">
+        <div class="mode-header">
+          <label for="scan-mode-select" class="mode-label">📌 ScanMode（設定表より選択）</label>
+          <span id="roster-meta" class="roster-meta">名簿読込中...</span>
+        </div>
+        <div class="mode-controls">
+          <select id="scan-mode-select" onchange="onScanModeChange()">
+            <option value="">読込中...</option>
+          </select>
+          <button id="btn-reload-master" class="btn-reload" onclick="fetchInitialData(true)" title="設定表・名簿データ・既読履歴を最新化">
+            🔄 再読込
+          </button>
+        </div>
+      </div>
+
+      <div class="launch-section">
+        <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px;">
+          ScanMode を選んで起動してください（重複スキャン自動防止・名簿3秒表示）<br>
+          未送信データは端末内に自動保存され、欠落しません
+        </p>
+        <button id="btn-launch" class="btn-launch" onclick="openScanner()" disabled>読込中...</button>
+
+        <div class="options-row">
+          <button id="btn-mirror-toggle" class="toggle-btn" onclick="toggleMirrorMode()">
+            🔄 左右反転: <span id="mirror-state-label">OFF</span>
+          </button>
+          <button id="btn-sound-toggle" class="toggle-btn active" onclick="toggleSoundMode()">
+            🔊 読取音: <span id="sound-state-label">ON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <div class="status-left">
+          <div id="status-dot" class="status-dot"></div>
+          <span id="status-text">初期データを読み込み中...</span>
+        </div>
+        <button id="btn-manual-retry" class="btn-retry" onclick="processQueue()">今すぐ再送</button>
+      </div>
+
+      <div class="logs-container">
+        <div class="logs-header">
+          <span>読み取り履歴（最新順）</span>
+          <span id="dup-count-label" style="font-size:0.72rem; color:var(--text-muted);">既読管理: 0件</span>
+        </div>
+        <div id="logs"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 状態・設定管理（localStorageによる永続化）
+    // =========================================================================
+    const QUEUE_STORAGE_KEY = 'premium_qr_scanner_v03_queue';
+    const MIRROR_STORAGE_KEY = 'premium_qr_scanner_v03_mirror';
+    const SOUND_STORAGE_KEY = 'premium_qr_scanner_v03_sound';
+    const MODE_STORAGE_KEY = 'premium_qr_scanner_v03_scanmode';
+
+    let scannerWindow = null;
+    let isMirrorEnabled = false;
+    let isSoundEnabled = true;
+    let isSending = false;
+    let retryTimer = null;
+
+    let scanModes = [];
+    let currentScanMode = '';
+    let qrPrefix = '';
+    let scannerWebAppUrl = '';
+    let paymentMethodCaptureMode = 'receipt';
+    let paymentMethods = ['現金', 'PayPay'];
+    let todayCountsByMode = {};
+    let rosterMap = {};
+    let scannedKeysSet = new Set();
+
+    // 初期化処理
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPreferences();
+      syncQueueKeysToSet();
+      updatePendingUI();
+      fetchInitialData(false);
+
+      // 未送信データが残っていれば自動再送を開始
+      if (getQueue().length > 0) {
+        setStatus('未送信データの再送を開始します...');
+        processQueue();
+      }
+
+      // 5秒ごとに未送信キューをチェックして自動再送
+      retryTimer = setInterval(() => {
+        if (navigator.onLine && getQueue().length > 0 && !isSending) {
+          processQueue();
+        }
+      }, 5000);
+
+      // オンライン復帰時に即座に再送
+      window.addEventListener('online', () => {
+        if (getQueue().length > 0) {
+          setStatus('オンライン復帰：未送信データを送信中...');
+          processQueue();
+        }
+      });
+    });
+
+    function loadPreferences() {
+      try {
+        isMirrorEnabled = localStorage.getItem(MIRROR_STORAGE_KEY) === 'true';
+        const savedSound = localStorage.getItem(SOUND_STORAGE_KEY);
+        isSoundEnabled = (savedSound === null) ? true : (savedSound === 'true');
+        currentScanMode = localStorage.getItem(MODE_STORAGE_KEY) || '';
+      } catch (e) {}
+      applyOptionButtonsUI();
+    }
+
+    function applyOptionButtonsUI() {
+      const btnMirror = document.getElementById('btn-mirror-toggle');
+      const lblMirror = document.getElementById('mirror-state-label');
+      if (btnMirror && lblMirror) {
+        btnMirror.classList.toggle('active', isMirrorEnabled);
+        lblMirror.innerText = isMirrorEnabled ? 'ON' : 'OFF';
+      }
+
+      const btnSound = document.getElementById('btn-sound-toggle');
+      const lblSound = document.getElementById('sound-state-label');
+      if (btnSound && lblSound) {
+        btnSound.classList.toggle('active', isSoundEnabled);
+        lblSound.innerText = isSoundEnabled ? 'ON' : 'OFF';
+      }
+    }
+
+    function toggleMirrorMode() {
+      isMirrorEnabled = !isMirrorEnabled;
+      try { localStorage.setItem(MIRROR_STORAGE_KEY, String(isMirrorEnabled)); } catch (e) {}
+      applyOptionButtonsUI();
+
+      if (scannerWindow && !scannerWindow.closed) {
+        scannerWindow.postMessage({ type: 'SET_MIRROR', enabled: isMirrorEnabled }, '*');
+      }
+    }
+
+    function toggleSoundMode() {
+      isSoundEnabled = !isSoundEnabled;
+      try { localStorage.setItem(SOUND_STORAGE_KEY, String(isSoundEnabled)); } catch (e) {}
+      applyOptionButtonsUI();
+
+      if (scannerWindow && !scannerWindow.closed) {
+        scannerWindow.postMessage({ type: 'SET_SOUND', enabled: isSoundEnabled }, '*');
+      }
+    }
+
+    function makeDuplicateKey(mode, text) {
+      return `${String(mode || '').trim()}||${String(text || '').trim()}`;
+    }
+
+    function syncQueueKeysToSet() {
+      const queue = getQueue();
+      queue.forEach((item) => {
+        scannedKeysSet.add(makeDuplicateKey(item.scanMode, item.text));
+      });
+      updateDupCountUI();
+    }
+
+    function updateDupCountUI() {
+      const el = document.getElementById('dup-count-label');
+      if (el) {
+        el.innerText = `既読管理: ${scannedKeysSet.size}件`;
+      }
+    }
+
+    function updateTodayCountUI() {
+      const el = document.getElementById('stat-count');
+      if (!el) return;
+      const count = todayCountsByMode[currentScanMode];
+      el.innerText = (count !== undefined && count !== null) ? count : 0;
+    }
+
+    function applyParentModeTheme() {
+      const m = String(currentScanMode || '').trim().toLowerCase();
+      document.body.classList.remove('theme-checkin', 'theme-receipt');
+      if (m === 'receipt' || m.indexOf('領収') !== -1) {
+        document.body.classList.add('theme-receipt');
+      } else if (m === 'checkin' || m.indexOf('チェックイン') !== -1) {
+        document.body.classList.add('theme-checkin');
+      }
+    }
+
+    function populateScanModeSelect(modes) {
+      const selectEl = document.getElementById('scan-mode-select');
+      if (!selectEl) return;
+
+      scanModes = (Array.isArray(modes) && modes.length > 0) ? modes : ['checkIn', 'receipt'];
+      selectEl.innerHTML = '';
+
+      scanModes.forEach((mode) => {
+        const opt = document.createElement('option');
+        opt.value = mode;
+        opt.textContent = mode;
+        selectEl.appendChild(opt);
+      });
+
+      // 前回選択したモードが存在すれば復元、なければ先頭を選択
+      if (currentScanMode && scanModes.includes(currentScanMode)) {
+        selectEl.value = currentScanMode;
+      } else {
+        currentScanMode = scanModes[0];
+        selectEl.value = currentScanMode;
+        try { localStorage.setItem(MODE_STORAGE_KEY, currentScanMode); } catch (e) {}
+      }
+
+      applyParentModeTheme();
+      updateTodayCountUI();
+
+      const launchBtn = document.getElementById('btn-launch');
+      if (launchBtn) {
+        launchBtn.disabled = false;
+        launchBtn.innerText = 'スキャナーを起動';
+      }
+    }
+
+    function onScanModeChange() {
+      const selectEl = document.getElementById('scan-mode-select');
+      if (!selectEl) return;
+      currentScanMode = selectEl.value;
+      try { localStorage.setItem(MODE_STORAGE_KEY, currentScanMode); } catch (e) {}
+      applyParentModeTheme();
+      updateTodayCountUI();
+      setStatus(`ScanMode を「${currentScanMode}」に変更しました（出力先シート: ${currentScanMode}）`);
+
+      if (scannerWindow && !scannerWindow.closed) {
+        scannerWindow.postMessage({
+          type: 'SET_SCAN_MODE',
+          scanMode: currentScanMode
+        }, '*');
+      }
+    }
+
+    function syncMasterToScannerWindow() {
+      if (scannerWindow && !scannerWindow.closed) {
+        scannerWindow.postMessage({
+          type: 'SYNC_MASTER',
+          scanMode: currentScanMode,
+          qrPrefix: qrPrefix,
+          rosterMap: rosterMap,
+          scannedKeys: Array.from(scannedKeysSet)
+        }, '*');
+      }
+    }
+
+    function fetchInitialData(isManualReload) {
+      if (typeof google === 'undefined') {
+        populateScanModeSelect(['checkIn', 'receipt']);
+        setStatus('ローカルプレビューモード');
+        return;
+      }
+
+      if (isManualReload) {
+        setStatus('設定表・名簿データ・既読履歴を再読込中...');
+      }
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (res && res.success) {
+            todayCountsByMode = res.todayCountsByMode || {};
+            populateScanModeSelect(res.scanModes);
+            qrPrefix = String(res.qrPrefix || '').trim();
+            scannerWebAppUrl = String(res.webAppUrl || '').trim();
+            paymentMethodCaptureMode = String(res.paymentMethodCaptureMode || 'receipt').trim();
+            paymentMethods = Array.isArray(res.paymentMethods) && res.paymentMethods.length > 0
+              ? res.paymentMethods
+              : ['現金', 'PayPay'];
+            rosterMap = res.rosterMap || {};
+
+            const metaEl = document.getElementById('roster-meta');
+            if (metaEl) {
+              metaEl.innerText = `名簿データ: ${res.rosterCount || 0}件`;
+            }
+
+            // サーバーの既読キー + 未送信キューのキーを統合
+            scannedKeysSet = new Set(Array.isArray(res.scannedKeys) ? res.scannedKeys : []);
+            syncQueueKeysToSet();
+
+            syncMasterToScannerWindow();
+            setStatus(isManualReload ? '最新データを読み込みました' : '準備完了（スキャナーを起動できます）');
+          } else {
+            populateScanModeSelect(['checkIn', 'receipt']);
+            const errMsg = (res && res.error) ? res.error : '初期データの取得に失敗しました';
+            setStatus(`エラー: ${errMsg}`);
+          }
+        })
+        .withFailureHandler((err) => {
+          populateScanModeSelect(['checkIn', 'receipt']);
+          setStatus(`初期読込エラー: ${err.message}`);
+          console.error('fetchInitialData error:', err);
+        })
+        .getInitialData();
+    }
+
+    // =========================================================================
+    // スキャナー子ウィンドウからのメッセージ受信
+    // =========================================================================
+    window.addEventListener('message', (event) => {
+      if (!event.data) return;
+      if (event.data.type === 'QR_SCANNED') {
+        enqueueScan(event.data.text, event.data.timestamp, event.data.scanMode, event.data.paymentMethod);
+      } else if (event.data.type === 'QR_DUPLICATE') {
+        setStatus(`重複スキップ [${event.data.scanMode}]: ${event.data.text}`);
+      } else if (event.data.type === 'SCAN_SAVED_SYNC') {
+        const d = event.data;
+        if (d.duplicateKey) {
+          scannedKeysSet.add(d.duplicateKey);
+          updateDupCountUI();
+        }
+        if (d.scanMode && d.totalToday !== undefined) {
+          todayCountsByMode[d.scanMode] = d.totalToday;
+          updateTodayCountUI();
+        }
+        if (d.lastScan) {
+          document.getElementById('stat-time').innerText = d.lastScan;
+        }
+        updatePendingUI();
+        prependLogEntry(d.uuid, d.text, d.scanMode, d.timestamp);
+        updateLogBadge(d.uuid, d.duplicate ? 'dup' : 'saved', d.duplicate ? '重複スキップ' : 'SAVED');
+        setStatus(d.duplicate ? `既に記録済みのためスキップ: ${d.text}` : `記録完了 [${d.scanMode}]: ${d.text}`);
+      } else if (event.data.type === 'MIRROR_CHANGED') {
+        isMirrorEnabled = !!event.data.enabled;
+        try { localStorage.setItem(MIRROR_STORAGE_KEY, String(isMirrorEnabled)); } catch (e) {}
+        applyOptionButtonsUI();
+      }
+    });
+
+    // =========================================================================
+    // 未送信データ保護キュー（localStorage）
+    // =========================================================================
+    function getQueue() {
+      try {
+        const raw = localStorage.getItem(QUEUE_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveQueue(queue) {
+      try {
+        localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
+      } catch (e) {
+        console.error('キューの保存に失敗:', e);
+      }
+      updatePendingUI();
+    }
+
+    function updatePendingUI() {
+      const count = getQueue().length;
+      const el = document.getElementById('stat-pending');
+      const retryBtn = document.getElementById('btn-manual-retry');
+      if (el) {
+        el.innerText = count;
+        el.classList.toggle('pending-active', count > 0);
+      }
+      if (retryBtn) {
+        retryBtn.style.display = count > 0 ? 'inline-block' : 'none';
+      }
+    }
+
+    function enqueueScan(text, clientTimestamp, modeFromChild, paymentMethodFromChild) {
+      const cleanText = String(text || '').trim();
+      const mode = String(modeFromChild || currentScanMode || '').trim();
+      if (!cleanText) return;
+
+      // 親画面側でも念のため重複チェック
+      const dupKey = makeDuplicateKey(mode, cleanText);
+      if (scannedKeysSet.has(dupKey)) {
+        setStatus(`重複スキップ [${mode}]: ${cleanText}`);
+        return;
+      }
+      scannedKeysSet.add(dupKey);
+      updateDupCountUI();
+
+      const uuid = `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const timestamp = clientTimestamp || new Date().toISOString();
+
+      const queue = getQueue();
+      queue.push({
+        uuid: uuid,
+        text: cleanText,
+        scanMode: mode,
+        paymentMethod: paymentMethodFromChild || '',
+        clientTimestamp: timestamp
+      });
+      saveQueue(queue);
+
+      prependLogEntry(uuid, cleanText, mode, timestamp);
+      processQueue();
+    }
+
+    function prependLogEntry(uuid, text, scanMode, isoTimestamp) {
+      const logs = document.getElementById('logs');
+      const div = document.createElement('div');
+      div.className = 'log-entry';
+      div.id = uuid;
+      const timeStr = new Date(isoTimestamp).toLocaleTimeString('ja-JP');
+      const roster = rosterMap[text];
+      const subLabel = roster && roster.nickname
+        ? `${escapeHtml(roster.nickname)}${roster.option1 ? ' / ' + escapeHtml(roster.option1) : ''}`
+        : '名簿未登録';
+
+      div.innerHTML = `
+        <div style="display:flex;flex-direction:column;min-width:0;padding-right:8px;">
+          <span style="font-size:0.9rem;font-weight:700;word-break:break-all;">
+            ${escapeHtml(text)}<span class="log-mode-tag">${escapeHtml(scanMode)}</span>
+          </span>
+          <span style="font-size:0.75rem;color:#cbd5e1;margin-top:2px;">${subLabel}</span>
+          <span style="font-size:0.7rem;color:var(--text-muted);margin-top:1px;">${timeStr}</span>
+        </div>
+        <span class="badge badge-saving">SAVING</span>
+      `;
+      logs.prepend(div);
+    }
+
+    function updateLogBadge(uuid, badgeType, labelText) {
+      const el = document.getElementById(uuid);
+      if (!el) return;
+      const badge = el.querySelector('.badge');
+      if (badge) {
+        badge.className = `badge badge-${badgeType}`;
+        badge.innerText = labelText;
+      }
+    }
+
+    function processQueue() {
+      if (isSending) return;
+      const queue = getQueue();
+      if (queue.length === 0) return;
+
+      if (typeof google === 'undefined') {
+        setStatus('Google Script環境が見つかりません');
+        return;
+      }
+
+      isSending = true;
+      const item = queue[0];
+      updateLogBadge(item.uuid, 'saving', 'SAVING');
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          isSending = false;
+          if (res && res.success) {
+            const currentQueue = getQueue().filter(q => q.uuid !== item.uuid);
+            saveQueue(currentQueue);
+
+            if (res.duplicateKey) {
+              scannedKeysSet.add(res.duplicateKey);
+              updateDupCountUI();
+            }
+
+            if (res.duplicate) {
+              updateLogBadge(item.uuid, 'dup', '重複スキップ');
+              setStatus(`既に記録済みのためスキップ: ${item.text}`);
+            } else {
+              updateLogBadge(item.uuid, 'saved', 'SAVED');
+              setStatus(`記録完了 [${item.scanMode}]: ${item.text}`);
+            }
+
+            const resMode = res.scanMode || item.scanMode;
+            if (resMode && res.totalToday !== undefined) {
+              todayCountsByMode[resMode] = res.totalToday;
+            }
+            updateTodayCountUI();
+            document.getElementById('stat-time').innerText = res.lastScan;
+
+            if (currentQueue.length > 0) {
+              setTimeout(processQueue, 100);
+            }
+          } else {
+            const errMsg = (res && res.error) ? res.error : '不明なサーバーエラー';
+            updateLogBadge(item.uuid, 'retrying', 'RETRY');
+            setStatus(`再送待機中 (${errMsg})`);
+          }
+        })
+        .withFailureHandler((err) => {
+          isSending = false;
+          updateLogBadge(item.uuid, 'retrying', 'RETRY');
+          setStatus(`通信エラー・自動再送待機中: ${err.message}`);
+          console.warn('GAS connection error (queued for retry):', err);
+        })
+        .onScan(item.text, item.clientTimestamp, item.uuid, item.scanMode, item.paymentMethod || '');
+    }
+
+    function setStatus(msg) {
+      const el = document.getElementById('status-text');
+      if (el) el.innerText = msg;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * scriptタグ内に安全にJSONを埋め込むためのエスケープ
+     */
+    function safeJsonForScript(obj) {
+      return JSON.stringify(obj)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+    }
+
+    // =========================================================================
+    // スキャナー子ウィンドウ起動（ScanMode・AF・3秒3行表示・重複防止・高精度）
+    // =========================================================================
+    function openScanner() {
+      try {
+      const initialMirror = isMirrorEnabled;
+      const initialSound = isSoundEnabled;
+      const initialMode = currentScanMode || 'checkIn';
+      const initialRosterJson = safeJsonForScript(rosterMap);
+      const initialScannedKeysJson = safeJsonForScript(Array.from(scannedKeysSet));
+      const initialModeJson = safeJsonForScript(initialMode);
+      const initialPrefixJson = safeJsonForScript(qrPrefix || '');
+      const initialWebAppUrlJson = safeJsonForScript(scannerWebAppUrl || '');
+      const initialCaptureModeJson = safeJsonForScript(paymentMethodCaptureMode || 'receipt');
+      const initialPaymentMethodsJson = safeJsonForScript(paymentMethods || ['現金', 'PayPay']);
+
+      const scannerHtml = `
+        <!DOCTYPE html>
+        <html lang="ja">
+        <head>
+          <meta charset="UTF-8">
+          <title>QR Scanner Window v05</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+          <script src="https://unpkg.com/html5-qrcode"><\/script>
+          <style>
+            * { box-sizing: border-box; }
+            html, body {
+              height: 100%;
+            }
+            body {
+              margin: 0;
+              background: #0b0f19;
+              color: #fff;
+              font-family: 'Noto Sans JP', sans-serif;
+              display: flex;
+              flex-direction: column;
+              height: 100vh;
+              height: 100dvh;
+              overflow: hidden;
+              transition: background-color 0.25s ease;
+            }
+            /* スキャン画面のモード別ベースカラー（checkIn: 青 / receipt: グリーン） */
+            body.theme-checkin {
+              background: #07142b;
+            }
+            body.theme-checkin #toolbar,
+            body.theme-checkin #info {
+              background: #0c234d;
+              border-color: rgba(59, 130, 246, 0.5);
+            }
+            body.theme-checkin #reader-wrapper {
+              background: #061024;
+            }
+            body.theme-checkin .mode-badge {
+              background: #2563eb;
+              color: #ffffff;
+              border-color: #60a5fa;
+            }
+            body.theme-checkin .win-prefix-badge {
+              background: rgba(37, 99, 235, 0.35);
+              color: #bfdbfe;
+              border-right-color: rgba(96, 165, 250, 0.45);
+            }
+            body.theme-checkin .win-manual-btn,
+            body.theme-checkin #reader button {
+              background: linear-gradient(135deg, #3b82f6, #1d4ed8) !important;
+            }
+
+            body.theme-receipt {
+              background: #052018;
+            }
+            body.theme-receipt #toolbar,
+            body.theme-receipt #info {
+              background: #064e3b;
+              border-color: rgba(16, 185, 129, 0.55);
+            }
+            body.theme-receipt #reader-wrapper {
+              background: #041913;
+            }
+            body.theme-receipt .mode-badge {
+              background: #059669;
+              color: #ffffff;
+              border-color: #34d399;
+            }
+            body.theme-receipt .win-prefix-badge {
+              background: rgba(16, 185, 129, 0.32);
+              color: #a7f3d0;
+              border-right-color: rgba(52, 211, 153, 0.45);
+            }
+            body.theme-receipt .win-manual-btn,
+            body.theme-receipt #reader button {
+              background: linear-gradient(135deg, #10b981, #047857) !important;
+            }
+            #win-payment-bar {
+              display: none;
+              align-items: center;
+              justify-content: center;
+              gap: 8px;
+              margin-bottom: 6px;
+              flex-wrap: wrap;
+            }
+            .win-pay-label {
+              font-size: 0.78rem;
+              font-weight: 800;
+              color: #e2e8f0;
+              white-space: nowrap;
+            }
+            .win-pay-btn {
+              border: 2px solid rgba(255,255,255,0.28);
+              background: rgba(15, 23, 42, 0.72);
+              color: #cbd5e1;
+              padding: 7px 14px;
+              border-radius: 9999px;
+              font-size: 0.88rem;
+              font-weight: 800;
+              cursor: pointer;
+              transition: all 0.15s ease;
+            }
+            .win-pay-btn.active-cash {
+              background: #f59e0b;
+              border-color: #fef08a;
+              color: #0f172a;
+              box-shadow: 0 2px 8px rgba(245, 158, 11, 0.45);
+            }
+            .win-pay-btn.active-paypay {
+              background: #ef4444;
+              border-color: #fecaca;
+              color: #ffffff;
+              box-shadow: 0 2px 8px rgba(239, 68, 68, 0.45);
+            }
+            .win-pay-btn.active-other {
+              background: #38bdf8;
+              border-color: #bae6fd;
+              color: #0f172a;
+              box-shadow: 0 2px 8px rgba(56, 189, 248, 0.45);
+            }
+            #toolbar {
+              flex-shrink: 0;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              padding: 8px 12px;
+              background: #111827;
+              border-bottom: 1px solid rgba(255,255,255,0.12);
+              gap: 8px;
+              flex-wrap: wrap;
+            }
+            .toolbar-left {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              min-width: 0;
+            }
+            .toolbar-title {
+              font-size: 0.88rem;
+              font-weight: 700;
+              color: #e2e8f0;
+              white-space: nowrap;
+            }
+            .mode-badge {
+              background: rgba(99, 102, 241, 0.28);
+              color: #c7d2fe;
+              border: 1px solid rgba(129, 140, 248, 0.5);
+              padding: 4px 10px;
+              border-radius: 9999px;
+              font-size: 0.78rem;
+              font-weight: 800;
+              max-width: 200px;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
+            }
+            .af-badge {
+              background: rgba(16, 185, 129, 0.18);
+              color: #34d399;
+              border: 1px solid rgba(52, 211, 153, 0.45);
+              padding: 3px 8px;
+              border-radius: 8px;
+              font-size: 0.72rem;
+              font-weight: 700;
+              display: none;
+            }
+            .toolbar-right {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+            }
+            .win-pending-badge {
+              font-size: 0.72rem;
+              font-weight: 800;
+              padding: 4px 8px;
+              border-radius: 999px;
+              background: rgba(245, 158, 11, 0.25);
+              color: #fde68a;
+              border: 1px solid rgba(245, 158, 11, 0.5);
+            }
+            .win-pending-badge.is-clear {
+              background: rgba(16, 185, 129, 0.2);
+              color: #6ee7b7;
+              border-color: rgba(16, 185, 129, 0.45);
+            }
+            .mirror-btn {
+              background: #1f2937;
+              color: #cbd5e1;
+              border: 1px solid rgba(255,255,255,0.2);
+              padding: 7px 11px;
+              border-radius: 10px;
+              font-size: 0.78rem;
+              font-weight: 700;
+              cursor: pointer;
+            }
+            .mirror-btn.active {
+              background: #059669;
+              color: #ffffff;
+              border-color: #34d399;
+            }
+            #reader-wrapper {
+              flex: 1 1 auto;
+              min-height: 0;
+              position: relative;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              overflow: hidden;
+              background: #000;
+              padding: 6px;
+            }
+            /* 3秒間大きく3行表示するオーバーレイ */
+            #scan-overlay {
+              position: absolute;
+              inset: 0;
+              z-index: 50;
+              background: rgba(5, 150, 105, 0.96);
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              padding: 24px 18px;
+              text-align: center;
+              opacity: 0;
+              pointer-events: none;
+              transition: opacity 0.16s ease;
+              gap: 14px;
+            }
+            #scan-overlay.visible {
+              opacity: 1;
+              pointer-events: auto;
+            }
+            #scan-overlay.state-unregistered {
+              background: rgba(217, 119, 6, 0.96);
+            }
+            #scan-overlay.state-duplicate {
+              background: rgba(220, 38, 38, 0.96);
+            }
+            #scan-overlay.state-pay-select {
+              background: rgba(15, 23, 42, 0.96);
+              gap: 10px;
+              padding: 16px 14px;
+            }
+            #scan-overlay.state-pay-select .overlay-line-1 {
+              font-size: clamp(1.2rem, 4.5vw, 1.8rem);
+            }
+            #scan-overlay.state-pay-select .overlay-line-2 {
+              font-size: clamp(1.8rem, 7vw, 2.8rem);
+            }
+            #scan-overlay.state-pay-select .overlay-line-3 {
+              font-size: clamp(1.1rem, 4.5vw, 1.6rem);
+            }
+            #overlay-payment-actions {
+              display: none;
+              flex-direction: column;
+              align-items: center;
+              gap: 10px;
+              width: 100%;
+              max-width: 380px;
+              margin-top: 6px;
+            }
+            .overlay-pay-row {
+              display: flex;
+              gap: 12px;
+              width: 100%;
+              justify-content: center;
+            }
+            .overlay-pay-btn {
+              flex: 1;
+              min-height: 60px;
+              border: 2px solid rgba(255,255,255,0.45);
+              border-radius: 14px;
+              font-size: 1.15rem;
+              font-weight: 900;
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 6px;
+              box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+            }
+            .overlay-pay-btn.btn-cash {
+              background: linear-gradient(135deg, #f59e0b, #d97706);
+              color: #0f172a;
+              border-color: #fde68a;
+            }
+            .overlay-pay-btn.btn-paypay {
+              background: linear-gradient(135deg, #ef4444, #dc2626);
+              color: #ffffff;
+              border-color: #fecaca;
+            }
+            .overlay-pay-btn.btn-other {
+              background: linear-gradient(135deg, #0ea5e9, #0284c7);
+              color: #ffffff;
+              border-color: #bae6fd;
+            }
+            .overlay-pay-cancel {
+              background: rgba(148, 163, 184, 0.25);
+              color: #e2e8f0;
+              border: 1px solid rgba(148, 163, 184, 0.5);
+              border-radius: 9999px;
+              padding: 7px 20px;
+              font-size: 0.85rem;
+              font-weight: 700;
+              cursor: pointer;
+            }
+            .overlay-header {
+              font-size: clamp(1rem, 3.8vw, 1.4rem);
+              font-weight: 800;
+              letter-spacing: 0.04em;
+              padding: 6px 18px;
+              border-radius: 9999px;
+              background: rgba(0, 0, 0, 0.25);
+              color: #ffffff;
+            }
+            .overlay-lines {
+              width: 100%;
+              max-width: 96%;
+              display: flex;
+              flex-direction: column;
+              gap: 12px;
+            }
+            .overlay-line {
+              color: #ffffff;
+              font-weight: 800;
+              line-height: 1.22;
+              word-break: break-word;
+              text-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+            }
+            .overlay-line-1 {
+              font-size: clamp(1.7rem, 6.5vw, 3.2rem);
+              opacity: 0.95;
+            }
+            .overlay-line-2 {
+              font-size: clamp(2.4rem, 9.5vw, 4.6rem);
+            }
+            .overlay-line-3 {
+              font-size: clamp(1.8rem, 7vw, 3.4rem);
+              color: #fef08a;
+            }
+            .overlay-progress-wrap {
+              width: 72%;
+              max-width: 360px;
+              height: 8px;
+              background: rgba(255, 255, 255, 0.25);
+              border-radius: 9999px;
+              overflow: hidden;
+              margin-top: 8px;
+            }
+            .overlay-progress-bar {
+              height: 100%;
+              width: 100%;
+              background: #ffffff;
+              transform-origin: left center;
+              transform: scaleX(1);
+            }
+            #reader {
+              width: 100% !important;
+              max-width: 520px;
+              max-height: 100%;
+              border: none !important;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+            }
+            #reader__scan_region {
+              width: 100% !important;
+              max-height: 48dvh !important;
+              min-height: 0 !important;
+              overflow: hidden !important;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            }
+            #reader video {
+              width: 100% !important;
+              max-height: 48dvh !important;
+              object-fit: cover !important;
+              border-radius: 10px;
+            }
+            #reader__dashboard {
+              padding: 4px 0 !important;
+            }
+            #reader__dashboard_section_swaplink {
+              display: none !important;
+            }
+            body.mirrored #reader video {
+              transform: scaleX(-1);
+            }
+            #reader button {
+              background: #6366f1;
+              color: white;
+              border: none;
+              padding: 8px 18px;
+              border-radius: 10px;
+              font-size: 13px;
+              font-weight: bold;
+              margin: 6px auto;
+              display: block;
+              cursor: pointer;
+            }
+            #reader select {
+              padding: 6px 10px;
+              border-radius: 6px;
+              margin: 4px auto;
+              display: block;
+              max-width: 90%;
+              font-size: 13px;
+            }
+            #info {
+              flex-shrink: 0;
+              padding: 6px 12px 8px;
+              background: #111827;
+              border-bottom: 1px solid rgba(255,255,255,0.12);
+              text-align: center;
+              font-size: 0.8rem;
+            }
+            .win-manual-row {
+              display: flex;
+              align-items: stretch;
+              gap: 6px;
+              margin-top: 8px;
+              max-width: 520px;
+              margin-left: auto;
+              margin-right: auto;
+            }
+            .win-manual-group {
+              flex: 1;
+              display: flex;
+              align-items: center;
+              background: #0f172a;
+              border: 1px solid rgba(148, 163, 184, 0.4);
+              border-radius: 10px;
+              overflow: hidden;
+              min-width: 0;
+            }
+            .win-manual-group:focus-within {
+              border-color: #6366f1;
+              box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
+            }
+            .win-prefix-badge {
+              background: rgba(99, 102, 241, 0.28);
+              color: #c7d2fe;
+              padding: 8px 9px;
+              font-size: 0.85rem;
+              font-weight: 800;
+              white-space: nowrap;
+              border-right: 1px solid rgba(129, 140, 248, 0.35);
+            }
+            #win-manual-input {
+              flex: 1;
+              min-width: 0;
+              background: transparent;
+              border: none;
+              color: #ffffff;
+              padding: 8px 10px;
+              font-size: 0.95rem;
+              font-weight: 700;
+              font-family: inherit;
+              outline: none;
+            }
+            #win-manual-input::placeholder {
+              color: #64748b;
+              font-weight: 400;
+            }
+            .win-manual-btn {
+              background: linear-gradient(135deg, #10b981, #059669);
+              color: #ffffff;
+              border: none;
+              border-radius: 10px;
+              padding: 0 16px;
+              font-size: 0.88rem;
+              font-weight: 800;
+              cursor: pointer;
+              white-space: nowrap;
+            }
+            .win-manual-preview {
+              margin-top: 5px;
+              font-size: 0.78rem;
+              font-weight: 700;
+              min-height: 1.2em;
+              color: #94a3b8;
+            }
+            .win-manual-preview.is-match { color: #34d399; }
+            .win-manual-preview.is-warn { color: #fbbf24; }
+            .win-manual-preview.is-dup { color: #f87171; }
+            .status-msg {
+              color: #34d399;
+              font-weight: bold;
+              margin-top: 4px;
+              font-size: 0.95rem;
+              min-height: 1.4em;
+            }
+            .status-msg.warn {
+              color: #f87171;
+            }
+          </style>
+        </head>
+        <body class="${initialMirror ? 'mirrored' : ''}">
+          <div id="toolbar">
+            <div class="toolbar-left">
+              <span class="toolbar-title">📷 v05</span>
+              <span id="win-mode-badge" class="mode-badge"></span>
+              <span id="win-af-badge" class="af-badge">AF ON</span>
+              <span id="win-pending-badge" class="win-pending-badge is-clear">送信済</span>
+            </div>
+            <div class="toolbar-right">
+              <button id="win-mirror-btn" class="mirror-btn ${initialMirror ? 'active' : ''}" onclick="toggleWinMirror()">
+                🔄 反転: ${initialMirror ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          </div>
+
+          <div id="info">
+            <div id="info-hint">⌨️ QRを提示できない場合は下の欄に番号を手入力</div>
+            <div class="win-manual-row">
+              <div class="win-manual-group">
+                <span id="win-prefix-badge" class="win-prefix-badge" style="display:none;"></span>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="win-manual-input"
+                  placeholder="番号のみ手入力（例: 591）"
+                  autocomplete="off"
+                  oninput="updateWinManualPreview()"
+                  onkeydown="onWinManualKeyDown(event)"
+                >
+              </div>
+              <button type="button" class="win-manual-btn" onclick="submitWinManual()">登録</button>
+            </div>
+            <div id="win-manual-preview" class="win-manual-preview"></div>
+            <div id="status" class="status-msg"></div>
+          </div>
+
+          <div id="reader-wrapper">
+            <div id="reader"></div>
+            <div id="scan-overlay">
+              <div id="overlay-header" class="overlay-header">✅ 読取完了</div>
+              <div class="overlay-lines">
+                <div id="overlay-line-1" class="overlay-line overlay-line-1"></div>
+                <div id="overlay-line-2" class="overlay-line overlay-line-2"></div>
+                <div id="overlay-line-3" class="overlay-line overlay-line-3"></div>
+              </div>
+              <div class="overlay-progress-wrap" id="overlay-progress-wrap">
+                <div id="overlay-progress-bar" class="overlay-progress-bar"></div>
+              </div>
+              <div id="overlay-payment-actions">
+                <div id="overlay-pay-buttons" class="overlay-pay-row"></div>
+                <button type="button" class="overlay-pay-cancel" onclick="cancelPaymentOverlay()">✖ キャンセル（登録しない）</button>
+              </div>
+            </div>
+          </div>
+
+          <script>
+            const DISPLAY_DURATION_MS = 3000;
+            const DUPLICATE_DISPLAY_MS = 2000;
+
+            let mirrorOn = ${initialMirror};
+            let soundOn = ${initialSound};
+            let activeScanMode = ${initialModeJson};
+            const captureModeConfig = ${initialCaptureModeJson};
+            const paymentMethodOptions = ${initialPaymentMethodsJson};
+            const isPaymentMenuEnabled = (
+              captureModeConfig &&
+              captureModeConfig !== 'none' &&
+              captureModeConfig.toLowerCase() === String(activeScanMode || '').toLowerCase()
+            );
+            let pendingPaymentScan = null;
+
+            if (isPaymentMenuEnabled) {
+              const hintEl = document.getElementById('info-hint');
+              if (hintEl) {
+                hintEl.innerText = '💳 QR読取後に［現金 / PayPay］をタップして確定（手入力も可）';
+              }
+            }
+            let activeQrPrefix = ${initialPrefixJson};
+            const childWebAppUrl = ${initialWebAppUrlJson};
+            const CHILD_QUEUE_KEY = 'premium_qr_scanner_v03_queue';
+            let childSending = false;
+            let childSendingAt = 0;
+            let rosterMap = ${initialRosterJson};
+            let scannedKeysSet = new Set(${initialScannedKeysJson});
+
+            let isLockedForDisplay = false;
+            let lastDupText = '';
+            let dupCooldownTimer = null;
+            let statusTimer = null;
+            let overlayTimer = null;
+            let audioCtx = null;
+            let activeVideoTrack = null;
+            let supportedFocusModes = [];
+
+            function updateModeBadge() {
+              const badge = document.getElementById('win-mode-badge');
+              if (badge) {
+                badge.innerText = activeScanMode;
+              }
+              const m = String(activeScanMode || '').trim().toLowerCase();
+              document.body.classList.remove('theme-checkin', 'theme-receipt');
+              if (m === 'receipt' || m.indexOf('領収') !== -1) {
+                document.body.classList.add('theme-receipt');
+              } else if (m === 'checkin' || m.indexOf('チェックイン') !== -1) {
+                document.body.classList.add('theme-checkin');
+              }
+            }
+            updateModeBadge();
+
+            function updateWinPrefixUI() {
+              const badge = document.getElementById('win-prefix-badge');
+              const inputEl = document.getElementById('win-manual-input');
+              if (activeQrPrefix) {
+                if (badge) {
+                  badge.innerText = activeQrPrefix;
+                  badge.style.display = 'inline-block';
+                }
+                if (inputEl) {
+                  inputEl.placeholder = '番号のみ手入力（例: 591）';
+                }
+              } else {
+                if (badge) {
+                  badge.innerText = '';
+                  badge.style.display = 'none';
+                }
+                if (inputEl) {
+                  inputEl.placeholder = '参加IDを手入力';
+                }
+              }
+            }
+            updateWinPrefixUI();
+
+            function onWinManualKeyDown(ev) {
+              if (ev.isComposing || ev.keyCode === 229) return;
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                submitWinManual();
+              }
+            }
+
+            function updateWinManualPreview() {
+              const inputEl = document.getElementById('win-manual-input');
+              const previewEl = document.getElementById('win-manual-preview');
+              if (!inputEl || !previewEl) return;
+              const raw = String(inputEl.value || '').trim();
+              if (!raw) {
+                previewEl.className = 'win-manual-preview';
+                previewEl.innerText = '';
+                return;
+              }
+              const fullCode = (activeQrPrefix && !raw.startsWith(activeQrPrefix))
+                ? (activeQrPrefix + raw)
+                : raw;
+              const dupKey = makeDuplicateKey(activeScanMode, fullCode);
+              const roster = rosterMap[fullCode];
+              const namePart = roster && roster.nickname
+                ? (roster.nickname + (roster.option1 ? ' / ' + roster.option1 : ''))
+                : '';
+
+              if (scannedKeysSet.has(dupKey)) {
+                previewEl.className = 'win-manual-preview is-dup';
+                previewEl.innerText = '⚠️ 既にスキャン済: ' + fullCode + (namePart ? '（' + namePart + '）' : '');
+              } else if (roster) {
+                previewEl.className = 'win-manual-preview is-match';
+                previewEl.innerText = '✅ 名簿一致: ' + (namePart || fullCode);
+              } else {
+                previewEl.className = 'win-manual-preview is-warn';
+                previewEl.innerText = 'ℹ️ 名簿未登録: ' + fullCode;
+              }
+            }
+
+            function submitWinManual() {
+              const inputEl = document.getElementById('win-manual-input');
+              const previewEl = document.getElementById('win-manual-preview');
+              if (!inputEl) return;
+              const raw = String(inputEl.value || '').trim();
+              if (!raw) {
+                inputEl.focus();
+                return;
+              }
+              const fullCode = (activeQrPrefix && !raw.startsWith(activeQrPrefix))
+                ? (activeQrPrefix + raw)
+                : raw;
+              inputEl.value = '';
+              if (previewEl) {
+                previewEl.className = 'win-manual-preview';
+                previewEl.innerText = '';
+              }
+              inputEl.blur();
+              onScan(fullCode);
+            }
+
+            function makeDuplicateKey(mode, text) {
+              return String(mode || '').trim() + '||' + String(text || '').trim();
+            }
+
+            // 成功ビープ音（高めのクリアなピッ音）
+            function playSuccessBeep() {
+              if (!soundOn) return;
+              try {
+                if (!audioCtx) {
+                  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                  audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1046.5, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.14);
+              } catch (e) {}
+            }
+
+            // 重複警告音（低めの2連ブザー音）
+            function playDuplicateBeep() {
+              if (!soundOn) return;
+              try {
+                if (!audioCtx) {
+                  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                  audioCtx.resume();
+                }
+                const now = audioCtx.currentTime;
+                [0, 0.16].forEach((offset) => {
+                  const osc = audioCtx.createOscillator();
+                  const gain = audioCtx.createGain();
+                  osc.type = 'sawtooth';
+                  osc.frequency.setValueAtTime(240, now + offset);
+                  gain.gain.setValueAtTime(0.14, now + offset);
+                  gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+                  osc.connect(gain);
+                  gain.connect(audioCtx.destination);
+                  osc.start(now + offset);
+                  osc.stop(now + offset + 0.12);
+                });
+              } catch (e) {}
+            }
+
+            function applyMirrorUI() {
+              document.body.classList.toggle('mirrored', mirrorOn);
+              const btn = document.getElementById('win-mirror-btn');
+              if (btn) {
+                btn.classList.toggle('active', mirrorOn);
+                btn.innerText = '🔄 反転: ' + (mirrorOn ? 'ON' : 'OFF');
+              }
+            }
+
+            function toggleWinMirror() {
+              mirrorOn = !mirrorOn;
+              applyMirrorUI();
+              if (window.opener) {
+                window.opener.postMessage({ type: 'MIRROR_CHANGED', enabled: mirrorOn }, '*');
+              }
+            }
+
+            // 親画面からの設定・マスタ同期を受信
+            window.addEventListener('message', (ev) => {
+              if (!ev.data) return;
+              if (ev.data.type === 'SET_MIRROR') {
+                mirrorOn = !!ev.data.enabled;
+                applyMirrorUI();
+              } else if (ev.data.type === 'SET_SOUND') {
+                soundOn = !!ev.data.enabled;
+              } else if (ev.data.type === 'SET_SCAN_MODE') {
+                activeScanMode = ev.data.scanMode || 'checkIn';
+                updateModeBadge();
+              } else if (ev.data.type === 'SYNC_MASTER') {
+                if (ev.data.scanMode) {
+                  activeScanMode = ev.data.scanMode;
+                  updateModeBadge();
+                }
+                if (ev.data.qrPrefix !== undefined) {
+                  activeQrPrefix = String(ev.data.qrPrefix || '').trim();
+                  updateWinPrefixUI();
+                }
+                if (ev.data.rosterMap) {
+                  rosterMap = ev.data.rosterMap;
+                }
+                if (Array.isArray(ev.data.scannedKeys)) {
+                  scannedKeysSet = new Set(ev.data.scannedKeys);
+                }
+              }
+            });
+
+            // 3行オーバーレイ表示（進捗バー付き）
+            function showThreeLineOverlay(headerText, line1, line2, line3, stateClass, durationMs) {
+              const overlayEl = document.getElementById('scan-overlay');
+              const headerEl = document.getElementById('overlay-header');
+              const l1El = document.getElementById('overlay-line-1');
+              const l2El = document.getElementById('overlay-line-2');
+              const l3El = document.getElementById('overlay-line-3');
+              const barWrapEl = document.getElementById('overlay-progress-wrap');
+              const barEl = document.getElementById('overlay-progress-bar');
+              const payActionsEl = document.getElementById('overlay-payment-actions');
+
+              if (!overlayEl) return;
+
+              overlayEl.classList.remove('state-unregistered', 'state-duplicate', 'state-pay-select');
+              if (stateClass) {
+                overlayEl.classList.add(stateClass);
+              }
+              if (payActionsEl) payActionsEl.style.display = 'none';
+              if (barWrapEl) barWrapEl.style.display = 'block';
+
+              headerEl.innerText = headerText;
+              l1El.innerText = line1 || '';
+              l2El.innerText = line2 || '';
+              l3El.innerText = line3 || '';
+
+              // プログレスバーをリセットして durationMs かけて縮める
+              barEl.style.transition = 'none';
+              barEl.style.transform = 'scaleX(1)';
+              void barEl.offsetWidth;
+              barEl.style.transition = 'transform ' + durationMs + 'ms linear';
+              barEl.style.transform = 'scaleX(0)';
+
+              overlayEl.classList.add('visible');
+              isLockedForDisplay = true;
+
+              clearTimeout(overlayTimer);
+              overlayTimer = setTimeout(() => {
+                overlayEl.classList.remove('visible');
+                isLockedForDisplay = false;
+              }, durationMs);
+            }
+
+            // 支払方法のタップ待ちオーバーレイ（連続スキャン停止・確定待ち）
+            function showPaymentSelectOverlay(scanData) {
+              const overlayEl = document.getElementById('scan-overlay');
+              const headerEl = document.getElementById('overlay-header');
+              const l1El = document.getElementById('overlay-line-1');
+              const l2El = document.getElementById('overlay-line-2');
+              const l3El = document.getElementById('overlay-line-3');
+              const barWrapEl = document.getElementById('overlay-progress-wrap');
+              const payActionsEl = document.getElementById('overlay-payment-actions');
+              const payBtnsEl = document.getElementById('overlay-pay-buttons');
+
+              if (!overlayEl || !payActionsEl || !payBtnsEl) return;
+              clearTimeout(overlayTimer);
+
+              pendingPaymentScan = scanData;
+              overlayEl.classList.remove('state-unregistered', 'state-duplicate');
+              overlayEl.classList.add('state-pay-select');
+              if (barWrapEl) barWrapEl.style.display = 'none';
+              payActionsEl.style.display = 'flex';
+
+              headerEl.innerText = scanData.roster
+                ? '💳 支払方法を選択して確定'
+                : '⚠️ 名簿未登録：支払方法を選択';
+              l1El.innerText = scanData.line1 || '';
+              l2El.innerText = scanData.line2 || '';
+              l3El.innerText = scanData.line3 || '';
+
+              payBtnsEl.innerHTML = paymentMethodOptions.map((method) => {
+                let cls = 'btn-other';
+                let icon = '💳 ';
+                if (method.indexOf('現金') !== -1) {
+                  cls = 'btn-cash';
+                  icon = '💴 ';
+                } else if (method.toLowerCase().indexOf('paypay') !== -1) {
+                  cls = 'btn-paypay';
+                  icon = '📱 ';
+                }
+                const safeLabel = String(method).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                return '<button type="button" class="overlay-pay-btn ' + cls + '" onclick="confirmPaymentAndSend(this.dataset.method)" data-method="' + safeLabel + '">' + icon + safeLabel + '</button>';
+              }).join('');
+
+              overlayEl.classList.add('visible');
+              isLockedForDisplay = true;
+            }
+
+            function confirmPaymentAndSend(method) {
+              if (!pendingPaymentScan) return;
+              const d = pendingPaymentScan;
+              pendingPaymentScan = null;
+
+              scannedKeysSet.add(d.dupKey);
+              lastDupText = d.text;
+              clearTimeout(dupCooldownTimer);
+              dupCooldownTimer = setTimeout(() => { lastDupText = ''; }, 3000);
+
+              if (childWebAppUrl) {
+                enqueueChildScan(d.text, d.scannedAt, activeScanMode, method);
+              } else if (window.opener) {
+                window.opener.postMessage({
+                  type: 'QR_SCANNED',
+                  text: d.text,
+                  scanMode: activeScanMode,
+                  paymentMethod: method,
+                  timestamp: d.scannedAt
+                }, '*');
+              }
+
+              showThreeLineOverlay(
+                '✅ 領収確定 [' + activeScanMode + ' / ' + method + ']',
+                d.line1,
+                d.line2,
+                d.line3,
+                d.roster ? '' : 'state-unregistered',
+                1600
+              );
+
+              const st = document.getElementById('status');
+              if (st) {
+                st.className = 'status-msg';
+                st.innerText = '✅ 領収確定 (' + method + '): ' + d.line2 + ' (' + d.line1 + ')';
+                clearTimeout(statusTimer);
+                statusTimer = setTimeout(() => { st.innerText = ''; }, 3000);
+              }
+            }
+
+            function cancelPaymentOverlay() {
+              pendingPaymentScan = null;
+              const overlayEl = document.getElementById('scan-overlay');
+              if (overlayEl) {
+                overlayEl.classList.remove('visible', 'state-pay-select');
+              }
+              isLockedForDisplay = false;
+              const st = document.getElementById('status');
+              if (st) {
+                st.className = 'status-msg warn';
+                st.innerText = 'キャンセルしました（未登録）';
+                clearTimeout(statusTimer);
+                statusTimer = setTimeout(() => { st.innerText = ''; }, 2000);
+              }
+            }
+
+            // =================================================================
+            // オートフォーカス制御（デバイス対応時のみ自動適用＋タップ再調整）
+            // =================================================================
+            async function applyAutoFocusToTrack(track) {
+              if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function') {
+                return;
+              }
+              activeVideoTrack = track;
+              try {
+                const caps = track.getCapabilities();
+                const advancedConstraints = {};
+
+                if (Array.isArray(caps.focusMode)) {
+                  supportedFocusModes = caps.focusMode;
+                  if (caps.focusMode.includes('continuous')) {
+                    advancedConstraints.focusMode = 'continuous';
+                  } else if (caps.focusMode.includes('single-shot')) {
+                    advancedConstraints.focusMode = 'single-shot';
+                  }
+                }
+                // スマホ画面の白飛び対策（対応端末のみ露出・ホワイトバランス自動最適化）
+                if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
+                  advancedConstraints.exposureMode = 'continuous';
+                }
+                if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
+                  advancedConstraints.whiteBalanceMode = 'continuous';
+                }
+
+                if (Object.keys(advancedConstraints).length > 0) {
+                  await track.applyConstraints({ advanced: [advancedConstraints] });
+                  if (advancedConstraints.focusMode) {
+                    const afBadge = document.getElementById('win-af-badge');
+                    if (afBadge) afBadge.style.display = 'inline-block';
+                  }
+                }
+              } catch (err) {
+                // 非対応デバイス・ブラウザでは無視
+              }
+            }
+
+            async function triggerRefocus() {
+              if (!activeVideoTrack || supportedFocusModes.length === 0) return;
+              try {
+                if (supportedFocusModes.includes('single-shot')) {
+                  await activeVideoTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+                  if (supportedFocusModes.includes('continuous')) {
+                    setTimeout(() => {
+                      activeVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+                    }, 400);
+                  }
+                } else if (supportedFocusModes.includes('continuous')) {
+                  await activeVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                }
+              } catch (e) {}
+            }
+
+            function watchCameraVideoElement() {
+              const readerEl = document.getElementById('reader');
+              if (!readerEl) return;
+
+              const attachToVideo = (videoEl) => {
+                if (!videoEl || videoEl.dataset.afAttached === '1') return;
+                videoEl.dataset.afAttached = '1';
+
+                const tryApply = () => {
+                  const stream = videoEl.srcObject;
+                  if (stream && typeof stream.getVideoTracks === 'function') {
+                    const tracks = stream.getVideoTracks();
+                    if (tracks && tracks.length > 0) {
+                      applyAutoFocusToTrack(tracks[0]);
+                    }
+                  }
+                };
+
+                videoEl.addEventListener('playing', tryApply);
+                videoEl.addEventListener('click', triggerRefocus);
+                if (videoEl.readyState >= 2) {
+                  tryApply();
+                }
+              };
+
+              const observer = new MutationObserver(() => {
+                const videoEl = readerEl.querySelector('video');
+                if (videoEl) attachToVideo(videoEl);
+              });
+              observer.observe(readerEl, { childList: true, subtree: true });
+            }
+
+            // =================================================================
+            // QRスキャン時ハンドラ（重複チェック → 名簿3行・3秒表示 → 親へ送信）
+            // =================================================================
+            function onScan(rawText) {
+              if (isLockedForDisplay) return;
+              const text = String(rawText || '').trim();
+              if (!text) return;
+
+              const dupKey = makeDuplicateKey(activeScanMode, text);
+              const roster = rosterMap[text];
+              const line1 = text;
+              const line2 = roster ? (roster.nickname || '（ニックネーム未登録）') : '（名簿未登録）';
+              const line3 = roster ? (roster.option1 || 'ー') : 'ー';
+
+              // 同一データの重複スキャンを防止
+              if (scannedKeysSet.has(dupKey)) {
+                if (text === lastDupText) return;
+                lastDupText = text;
+                clearTimeout(dupCooldownTimer);
+                dupCooldownTimer = setTimeout(() => { lastDupText = ''; }, DUPLICATE_DISPLAY_MS + 500);
+
+                playDuplicateBeep();
+                if (navigator.vibrate) {
+                  try { navigator.vibrate([80, 60, 80]); } catch (e) {}
+                }
+
+                showThreeLineOverlay(
+                  '⚠️ 既にスキャン済みです（登録しません）',
+                  line1,
+                  line2,
+                  line3,
+                  'state-duplicate',
+                  DUPLICATE_DISPLAY_MS
+                );
+
+                const st = document.getElementById('status');
+                st.className = 'status-msg warn';
+                st.innerText = '⚠️ 重複のためスキップ: ' + text;
+                clearTimeout(statusTimer);
+                statusTimer = setTimeout(() => { st.innerText = ''; }, 2500);
+
+                if (window.opener) {
+                  window.opener.postMessage({
+                    type: 'QR_DUPLICATE',
+                    text: text,
+                    scanMode: activeScanMode
+                  }, '*');
+                }
+                return;
+              }
+
+              const scannedAt = new Date().toISOString();
+
+              playSuccessBeep();
+              if (navigator.vibrate) {
+                try { navigator.vibrate(100); } catch (e) {}
+              }
+
+              // 支払方法取得モード（例: receipt）の場合は、現金 / PayPay タップ確定まで待機し連続スキャンしない
+              if (isPaymentMenuEnabled && paymentMethodOptions.length > 0) {
+                showPaymentSelectOverlay({
+                  text: text,
+                  dupKey: dupKey,
+                  roster: roster,
+                  line1: line1,
+                  line2: line2,
+                  line3: line3,
+                  scannedAt: scannedAt
+                });
+                const st = document.getElementById('status');
+                st.className = 'status-msg';
+                st.innerText = '💳 支払方法を選択してください: ' + line2;
+                return;
+              }
+
+              // 通常モード（連続スキャン）：即座に既読登録＆送信
+              scannedKeysSet.add(dupKey);
+              lastDupText = text;
+              clearTimeout(dupCooldownTimer);
+              dupCooldownTimer = setTimeout(() => { lastDupText = ''; }, DISPLAY_DURATION_MS + 1500);
+
+              showThreeLineOverlay(
+                roster ? ('✅ 読取完了 [' + activeScanMode + ']') : ('⚠️ 名簿未登録 [' + activeScanMode + ']'),
+                line1,
+                line2,
+                line3,
+                roster ? '' : 'state-unregistered',
+                DISPLAY_DURATION_MS
+              );
+
+              if (childWebAppUrl) {
+                enqueueChildScan(text, scannedAt, activeScanMode, '');
+              } else if (window.opener) {
+                window.opener.postMessage({
+                  type: 'QR_SCANNED',
+                  text: text,
+                  scanMode: activeScanMode,
+                  paymentMethod: '',
+                  timestamp: scannedAt
+                }, '*');
+              } else {
+                alert('エラー: 親画面との接続が切れました。一度スキャナーを閉じて再度開いてください。');
+              }
+
+              const st = document.getElementById('status');
+              st.className = 'status-msg';
+              st.innerText = '✅ 読取完了: ' + line2 + ' (' + line1 + ')';
+              clearTimeout(statusTimer);
+              statusTimer = setTimeout(() => { st.innerText = ''; }, 3000);
+            }
+
+            // =================================================================
+            // 読取り精度UP設定（HD解像度・高FPS・最適qrbox・BarcodeDetector活用）
+            // =================================================================
+            const qrboxFunction = (viewfinderWidth, viewfinderHeight) => {
+              const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+              const size = Math.max(200, Math.min(360, Math.floor(minEdge * 0.75)));
+              return { width: size, height: size };
+            };
+
+            const scannerConfig = {
+              fps: 20,
+              qrbox: qrboxFunction,
+              rememberLastUsedCamera: true,
+              disableFlip: false,
+              formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+              experimentalFeatures: {
+                useBarCodeDetectorIfSupported: true
+              },
+              videoConstraints: {
+                facingMode: 'environment',
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                focusMode: { ideal: 'continuous' }
+              }
+            };
+
+
+            function getChildQueue() {
+              try {
+                const raw = localStorage.getItem(CHILD_QUEUE_KEY);
+                return raw ? JSON.parse(raw) : [];
+              } catch (e) { return []; }
+            }
+
+            function saveChildQueue(q) {
+              try {
+                localStorage.setItem(CHILD_QUEUE_KEY, JSON.stringify(q));
+              } catch (e) {}
+              updateChildPendingBadge(q.length);
+            }
+
+            function updateChildPendingBadge(cnt) {
+              const b = document.getElementById('win-pending-badge');
+              if (!b) return;
+              if (cnt > 0) {
+                b.className = 'win-pending-badge';
+                b.innerText = '送信中(' + cnt + ')';
+              } else {
+                b.className = 'win-pending-badge is-clear';
+                b.innerText = '送信済';
+              }
+            }
+
+            function enqueueChildScan(text, ts, mode, paymentMethod) {
+              const uuid = 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+              const q = getChildQueue();
+              q.push({ uuid: uuid, text: text, scanMode: mode, paymentMethod: paymentMethod || '', clientTimestamp: ts });
+              saveChildQueue(q);
+              flushChildQueue();
+            }
+
+            async function flushChildQueue() {
+              if (!childWebAppUrl) return;
+              if (childSending) {
+                if (Date.now() - childSendingAt > 25000) {
+                  childSending = false;
+                } else {
+                  return;
+                }
+              }
+              const q = getChildQueue();
+              updateChildPendingBadge(q.length);
+              if (q.length === 0 || !navigator.onLine) return;
+
+              childSending = true;
+              childSendingAt = Date.now();
+              const item = q[0];
+
+              try {
+                const params = new URLSearchParams({
+                  api: 'scan',
+                  text: item.text,
+                  clientTimestamp: item.clientTimestamp || '',
+                  uuid: item.uuid || '',
+                  scanMode: item.scanMode || '',
+                  paymentMethod: item.paymentMethod || ''
+                });
+                const resp = await fetch(childWebAppUrl + '?' + params.toString(), {
+                  method: 'GET',
+                  redirect: 'follow'
+                });
+                const res = await resp.json();
+                childSending = false;
+
+                if (res && res.success) {
+                  const remain = getChildQueue().filter(x => x.uuid !== item.uuid);
+                  saveChildQueue(remain);
+                  if (res.duplicateKey) scannedKeysSet.add(res.duplicateKey);
+                  if (window.opener && !window.opener.closed) {
+                    window.opener.postMessage({
+                      type: 'SCAN_SAVED_SYNC',
+                      uuid: item.uuid,
+                      text: item.text,
+                      scanMode: res.scanMode || item.scanMode,
+                      timestamp: item.clientTimestamp,
+                      duplicate: !!res.duplicate,
+                      duplicateKey: res.duplicateKey || '',
+                      totalToday: res.totalToday,
+                      lastScan: res.lastScan || ''
+                    }, '*');
+                  }
+                  if (remain.length > 0) {
+                    setTimeout(flushChildQueue, 100);
+                  }
+                }
+              } catch (err) {
+                childSending = false;
+              }
+            }
+
+            // 最前面の子ウィンドウ自身で2秒ごとに未送信キューを直接送信
+            updateChildPendingBadge(getChildQueue().length);
+            setInterval(flushChildQueue, 2000);
+            window.addEventListener('online', flushChildQueue);
+
+            try {
+              watchCameraVideoElement();
+              const scanner = new Html5QrcodeScanner('reader', scannerConfig, false);
+              scanner.render(onScan);
+            } catch (camErr) {
+              const st = document.getElementById('status');
+              if (st) {
+                st.className = 'status-msg warn';
+                st.innerText = 'カメラ初期化エラー: ' + (camErr.message || camErr);
+              }
+            }
+          <\/script>
+        </body>
+        </html>
+      `;
+
+      scannerWindow = window.open('about:blank', 'ScannerWindowV05', 'width=640,height=840');
+      if (scannerWindow) {
+        scannerWindow.document.write(scannerHtml);
+        scannerWindow.document.close();
+      } else {
+        alert('ポップアップがブロックされました。ブラウザの設定でポップアップを許可してください。');
+      }
+
+      setStatus(`スキャナー起動中 [${initialMode}]...`);
+      document.getElementById('status-dot').classList.add('active');
+      } catch (openErr) {
+        alert('スキャナー起動エラー: ' + (openErr.message || openErr));
+        setStatus('スキャナー起動エラー: ' + (openErr.message || openErr));
+      }
+    }
+  </script>
+</body>
+
+</html>
